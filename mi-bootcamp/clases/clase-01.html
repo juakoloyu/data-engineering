@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lección 1 — ¿Cuánto puede aguantar un solo nodo OLTP?</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;0,9..144,900;1,9..144,400;1,9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --cream: #f5f2eb;
+            --cream-dark: #ebe7dc;
+            --charcoal: #1a1a1a;
+            --ink: #2c2c2c;
+            --text-secondary: #6b6560;
+            --text-muted: #9e9890;
+            --warm: #c65d2a;
+            --warm-dim: rgba(198, 93, 42, 0.1);
+            --terracotta: #c4553d;
+            --terracotta-dim: rgba(196, 85, 61, 0.08);
+            --gold: #b8941f;
+            --gold-dim: rgba(184, 148, 31, 0.1);
+            --sage: #5a7a5e;
+            --sage-dim: rgba(90, 122, 94, 0.1);
+            --dusty-blue: #5b7e9e;
+            --dusty-blue-dim: rgba(91, 126, 158, 0.1);
+            --plum: #7a5480;
+            --plum-dim: rgba(122, 84, 128, 0.1);
+            --rule: rgba(0, 0, 0, 0.08);
+            --font-display: 'Fraunces', serif;
+            --font-body: 'Work Sans', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            background: var(--cream);
+            color: var(--charcoal);
+            font-family: var(--font-body);
+            line-height: 1.7;
+            scroll-behavior: smooth;
+        }
+        body {
+            max-width: 880px;
+            margin: 0 auto;
+            padding: clamp(2rem, 5vw, 4rem) clamp(1.2rem, 4vw, 3rem) 6rem;
+            font-size: 17px;
+        }
+        .doc-header {
+            border-bottom: 2px solid var(--charcoal);
+            padding-bottom: 2.5rem;
+            margin-bottom: 3.5rem;
+        }
+        .doc-eyebrow {
+            font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.18em; color: var(--warm); margin-bottom: 1.2rem;
+        }
+        .doc-title {
+            font-family: var(--font-display);
+            font-size: clamp(2.4rem, 6vw, 4rem);
+            font-weight: 900; line-height: 1; letter-spacing: -0.02em;
+            margin-bottom: 1rem;
+        }
+        .doc-title em { font-weight: 400; font-style: italic; color: var(--warm); }
+        .doc-subtitle {
+            font-family: var(--font-display); font-size: 1.2rem;
+            font-style: italic; color: var(--text-secondary);
+            font-weight: 400; max-width: 600px;
+        }
+        .section { margin-bottom: 4rem; padding-top: 1rem; scroll-margin-top: 2rem; }
+        .section-marker {
+            display: inline-block; font-size: 0.72rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.14em;
+            padding: 0.3rem 0.7rem; border-radius: 3px; margin-bottom: 1.2rem;
+        }
+        .marker-investigation { background: var(--dusty-blue-dim); color: var(--dusty-blue); }
+        .marker-bottleneck { background: var(--gold-dim); color: var(--gold); }
+        .marker-bottleneck-2 { background: var(--terracotta-dim); color: var(--terracotta); }
+        .marker-bottleneck-3 { background: var(--plum-dim); color: var(--plum); }
+        .marker-bottleneck-4 { background: var(--sage-dim); color: var(--sage); }
+        .marker-theory { background: var(--warm-dim); color: var(--warm); }
+        .marker-demo { background: var(--charcoal); color: var(--cream); }
+        .marker-synthesis { background: var(--warm-dim); color: var(--warm); }
+        .marker-annex { background: var(--dusty-blue-dim); color: var(--dusty-blue); }
+        h2 {
+            font-family: var(--font-display);
+            font-size: clamp(1.8rem, 3.8vw, 2.6rem);
+            font-weight: 700; line-height: 1.1;
+            margin-bottom: 1rem; letter-spacing: -0.01em;
+        }
+        h2 em { font-weight: 400; font-style: italic; color: var(--warm); }
+        h3 {
+            font-family: var(--font-display); font-size: 1.4rem;
+            font-weight: 700; margin-top: 2.2rem; margin-bottom: 0.8rem; color: var(--ink);
+        }
+        h4 {
+            font-size: 0.85rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.1em; color: var(--text-secondary);
+            margin-top: 1.5rem; margin-bottom: 0.6rem;
+        }
+        p { margin-bottom: 1.2rem; color: var(--ink); }
+        p.lead {
+            font-size: 1.15rem; color: var(--text-secondary);
+            font-family: var(--font-display); font-style: italic;
+            line-height: 1.5; max-width: 640px; margin-bottom: 1.8rem;
+        }
+        strong { font-weight: 700; color: var(--charcoal); }
+        em { font-style: italic; }
+        ul, ol { margin-bottom: 1.4rem; padding-left: 1.4rem; }
+        li { margin-bottom: 0.5rem; color: var(--ink); }
+        li::marker { color: var(--warm); }
+        a { color: var(--dusty-blue); text-decoration: underline; text-underline-offset: 2px; }
+        code {
+            font-family: var(--font-mono); font-size: 0.88em;
+            background: var(--cream-dark); padding: 0.1em 0.4em;
+            border-radius: 3px; color: var(--terracotta);
+        }
+        .definition {
+            background: var(--cream-dark); border-left: 4px solid var(--gold);
+            padding: 1rem 1.3rem; margin: 1.5rem 0; border-radius: 0 4px 4px 0;
+        }
+        .definition .term {
+            font-family: var(--font-mono); font-size: 0.95rem;
+            font-weight: 700; color: var(--charcoal);
+            margin-bottom: 0.3rem; display: block;
+        }
+        .definition .term-acronym { color: var(--gold); font-weight: 700; }
+        .definition p { margin-bottom: 0.5rem; font-size: 0.95rem; color: var(--text-secondary); }
+        .definition p:last-child { margin-bottom: 0; }
+        .definition p strong { color: var(--ink); }
+        .callout {
+            display: flex; align-items: flex-start; gap: 0.8rem;
+            padding: 1rem 1.2rem; border-radius: 4px;
+            border-left: 3px solid; margin: 1.5rem 0;
+        }
+        .callout-insight { background: var(--dusty-blue-dim); border-color: var(--dusty-blue); }
+        .callout-friction { background: rgba(196, 85, 61, 0.07); border-color: var(--terracotta); }
+        .callout-win { background: var(--sage-dim); border-color: var(--sage); }
+        .callout-icon { flex-shrink: 0; font-size: 1.1rem; line-height: 1.4; }
+        .callout-text { font-size: 0.95rem; color: var(--ink); line-height: 1.55; }
+        .callout-text strong { color: var(--charcoal); }
+        .analogy {
+            background: linear-gradient(to right, rgba(184, 148, 31, 0.08), transparent);
+            border-left: 3px solid var(--gold);
+            padding: 1.2rem 1.4rem; margin: 1.8rem 0;
+            border-radius: 0 4px 4px 0;
+        }
+        .analogy-label {
+            font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.14em; color: var(--gold); margin-bottom: 0.6rem;
+        }
+        .analogy p {
+            font-family: var(--font-display); font-size: 1.05rem;
+            font-style: italic; color: var(--ink);
+            margin-bottom: 0.5rem; line-height: 1.55;
+        }
+        .analogy p:last-child { margin-bottom: 0; }
+        .code-block {
+            background: var(--charcoal); border-radius: 6px;
+            overflow: hidden; margin: 1.5rem 0;
+        }
+        .code-header {
+            display: flex; align-items: center;
+            padding: 0.5rem 0.9rem;
+            background: rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .code-label {
+            font-family: var(--font-mono); font-size: 0.72rem;
+            color: rgba(255, 255, 255, 0.4); margin-left: auto;
+        }
+        .code-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+        .code-dot:nth-child(1) { background: #e06c60; }
+        .code-dot:nth-child(2) { background: #e5bf56; }
+        .code-dot:nth-child(3) { background: #69c064; }
+        .code-body {
+            padding: 1rem 1.3rem; font-family: var(--font-mono);
+            font-size: 0.85rem; color: #d4d4d4;
+            line-height: 1.7; white-space: pre; overflow-x: auto;
+        }
+        .c  { color: #6a9955; }
+        .k  { color: #569cd6; }
+        .s  { color: #ce9178; }
+        .fn { color: #dcdcaa; }
+        .v  { color: #9cdcfe; }
+        .g  { color: #b5cea8; }
+        .seq-diagram { width: 100%; max-width: 700px; display: block; margin: 1.5rem auto; }
+        .seq-diagram .lifeline { stroke: var(--rule); stroke-width: 1.2; stroke-dasharray: 5 4; }
+        .seq-diagram .actor-box { fill: var(--cream-dark); stroke: var(--charcoal); stroke-width: 1.2; rx: 3; }
+        .seq-diagram .actor-label { font-family: var(--font-mono); font-size: 9px; fill: var(--charcoal); text-anchor: middle; font-weight: 700; }
+        .seq-diagram .msg-line { stroke: var(--charcoal); stroke-width: 1.2; marker-end: url(#seq-arrow); }
+        .seq-diagram .msg-line-red { stroke: var(--terracotta); stroke-width: 1.6; marker-end: url(#seq-arrow-red); }
+        .seq-diagram .msg-line-green { stroke: var(--sage); stroke-width: 1.4; marker-end: url(#seq-arrow-green); }
+        .seq-diagram .msg-label { font-family: var(--font-mono); font-size: 7.5px; fill: var(--text-secondary); }
+        .seq-diagram .msg-label-bold { font-family: var(--font-mono); font-size: 7.5px; fill: var(--terracotta); font-weight: 700; }
+        .seq-diagram .block-box { fill: var(--warm-dim); stroke: var(--warm); stroke-width: 1; rx: 2; opacity: 0.7; }
+        .seq-diagram .block-label { font-family: var(--font-mono); font-size: 7px; fill: var(--warm); font-weight: 600; }
+        .seq-diagram .note-box { fill: #fffbe6; stroke: var(--gold); stroke-width: 0.8; rx: 2; }
+        .seq-diagram .note-label { font-family: var(--font-body); font-size: 7px; fill: var(--charcoal); }
+        .formula-box {
+            background: var(--cream-dark); border: 1px solid var(--rule);
+            border-radius: 6px; padding: 1.3rem 1.5rem;
+            text-align: center; margin: 1.5rem 0;
+        }
+        .formula {
+            font-family: var(--font-mono); font-size: 1.05rem;
+            color: var(--charcoal); font-weight: 600;
+        }
+        .formula .accent { color: var(--warm); }
+        .two-col {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 1.5rem; margin: 1.5rem 0;
+        }
+        @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+        .col-card {
+            padding: 1.2rem 1.3rem; background: var(--cream-dark);
+            border-radius: 6px; border-top: 3px solid;
+        }
+        .col-card.win { border-color: var(--sage); }
+        .col-card.lose { border-color: var(--terracotta); }
+        .col-card h4 { margin-top: 0; }
+        .col-card.win h4 { color: var(--sage); }
+        .col-card.lose h4 { color: var(--terracotta); }
+        .col-card ul { margin-bottom: 0; }
+        .big-quote {
+            background: var(--charcoal); color: var(--cream);
+            padding: 2.5rem 2rem; border-radius: 8px;
+            margin: 3rem 0; text-align: center;
+        }
+        .big-quote .label {
+            font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.4); margin-bottom: 1rem;
+        }
+        .big-quote h3 {
+            font-family: var(--font-display);
+            font-size: clamp(1.4rem, 3.5vw, 2.2rem);
+            font-weight: 700; line-height: 1.2;
+            color: var(--cream); margin: 0 0 1rem 0;
+        }
+        .big-quote h3 em { font-weight: 400; font-style: italic; color: var(--gold); }
+        .big-quote p {
+            color: rgba(255, 255, 255, 0.6);
+            font-family: var(--font-display); font-style: italic;
+            font-size: 1rem; margin: 0;
+        }
+        table {
+            width: 100%; border-collapse: collapse; margin: 1.5rem 0;
+            font-family: var(--font-mono); font-size: 0.88rem;
+        }
+        th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--rule); }
+        th {
+            font-family: var(--font-body); font-size: 0.75rem;
+            text-transform: uppercase; letter-spacing: 0.08em;
+            color: var(--text-secondary); font-weight: 700;
+        }
+        td.num { text-align: right; color: var(--warm); font-weight: 600; }
+        td.mult { text-align: right; color: var(--sage); font-weight: 600; }
+        tr:hover td { background: var(--cream-dark); }
+        .hl {
+            background: var(--warm-dim); color: var(--warm);
+            padding: 0.05em 0.35em; border-radius: 2px; font-weight: 600;
+        }
+        .toc {
+            background: var(--cream-dark); border-radius: 6px;
+            padding: 1.5rem 1.8rem; margin: 2rem 0 3rem;
+        }
+        .toc h4 { margin-top: 0; margin-bottom: 1rem; }
+        .toc ol { list-style: none; padding-left: 0; columns: 2; column-gap: 2rem; }
+        @media (max-width: 600px) { .toc ol { columns: 1; } }
+        .toc li { margin-bottom: 0.4rem; font-size: 0.92rem; break-inside: avoid; }
+        .toc a { color: var(--ink); text-decoration: none; }
+        .toc a:hover { color: var(--warm); }
+        .toc .num {
+            font-family: var(--font-mono); color: var(--text-muted);
+            font-size: 0.82rem; margin-right: 0.5rem;
+        }
+        .hr-editorial {
+            display: flex; align-items: center; gap: 1rem; margin: 3rem 0;
+        }
+        .hr-editorial::before, .hr-editorial::after {
+            content: ''; flex: 1; height: 1px; background: var(--rule);
+        }
+        .hr-editorial span {
+            font-family: var(--font-display); font-size: 0.85rem;
+            font-style: italic; color: var(--text-muted);
+        }
+        /* SECCIÓN PARA PRINCIPIANTES */
+        .beginner-section {
+            background: var(--cream-dark);
+            border: 1px solid var(--rule);
+            border-radius: 8px;
+            padding: clamp(1.5rem, 3vw, 2.5rem);
+            margin: 3rem 0;
+        }
+        .beginner-eyebrow {
+            display: inline-block;
+            font-size: 0.7rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.16em;
+            padding: 0.3rem 0.8rem; border-radius: 3px;
+            background: var(--sage); color: var(--cream);
+            margin-bottom: 1.2rem;
+        }
+        .beginner-section h2 {
+            font-size: clamp(1.6rem, 3.5vw, 2.2rem);
+            margin-bottom: 0.5rem;
+        }
+        .beginner-section h2 em { color: var(--sage); }
+        .beginner-section h3 {
+            font-size: 1.2rem;
+            margin-top: 2rem;
+            margin-bottom: 0.6rem;
+            color: var(--sage);
+        }
+        .actors-diagram { display: none; }
+        .bottleneck-table {
+            background: var(--cream);
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 1.5rem 0;
+            font-family: var(--font-body);
+            font-size: 0.9rem;
+        }
+        .bottleneck-table table { margin: 0; font-family: inherit; font-size: inherit; }
+        .bottleneck-table th {
+            background: var(--charcoal);
+            color: var(--cream);
+            font-size: 0.7rem;
+            padding: 0.6rem 0.8rem;
+        }
+        .bottleneck-table td {
+            padding: 0.7rem 0.8rem;
+            font-family: var(--font-body);
+            color: var(--ink);
+            border-bottom: 1px solid var(--rule);
+        }
+        .bottleneck-table td.cell-num {
+            text-align: center;
+            font-family: var(--font-display);
+            font-size: 1.1rem;
+            font-weight: 900;
+            color: var(--warm);
+            width: 40px;
+        }
+        .bottleneck-table td.cell-yes { color: var(--sage); font-weight: 600; }
+        .bottleneck-table td.cell-no { color: var(--terracotta); font-weight: 700; }
+        .bottleneck-table td.cell-partial { color: var(--gold); font-weight: 600; }
+        .bottleneck-table tr:last-child td { border-bottom: 0; }
+        .mini-analogy {
+            background: rgba(184, 148, 31, 0.06);
+            border-left: 3px solid var(--gold);
+            padding: 0.8rem 1.1rem;
+            margin: 0.8rem 0 1.2rem;
+            border-radius: 0 4px 4px 0;
+            font-size: 0.92rem;
+            font-style: italic;
+            color: var(--ink);
+            line-height: 1.55;
+        }
+        .mini-analogy strong { font-style: normal; color: var(--charcoal); }
+        .checkpoint-box {
+            background: var(--dusty-blue-dim);
+            border: 1px dashed var(--dusty-blue);
+            border-radius: 6px;
+            padding: 1.2rem 1.4rem;
+            margin: 2rem 0;
+        }
+        .checkpoint-box .label-cp {
+            font-size: 0.7rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.14em;
+            color: var(--dusty-blue); margin-bottom: 0.6rem;
+        }
+        .checkpoint-box p { margin-bottom: 0.6rem; font-size: 0.95rem; }
+        .checkpoint-box p:last-child { margin-bottom: 0; }
+        .checkpoint-box ol { padding-left: 1.2rem; margin-bottom: 0; }
+        .checkpoint-box li { font-size: 0.92rem; margin-bottom: 0.3rem; }
+    </style>
+</head>
+<body>
+
+<svg style="position:absolute;width:0;height:0;">
+  <defs>
+    <marker id="seq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2b2926"/>
+    </marker>
+    <marker id="seq-arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#c4513a"/>
+    </marker>
+    <marker id="seq-arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6b8f71"/>
+    </marker>
+  </defs>
+</svg>
+
+<header class="doc-header">
+    <div class="doc-eyebrow">Lección 1 · Real-Time Data Processing</div>
+    <h1 class="doc-title">¿Cuánto puede aguantar<br>un solo nodo <em>OLTP?</em></h1>
+    <p class="doc-subtitle">Internals de PostgreSQL. Generación de carga. Análisis de bottlenecks. Encontrando el muro.</p>
+</header>
+
+<section class="section">
+    <p class="lead">El cuello de botella nunca es lo que pensás, y no podés optimizar lo que no medís.</p>
+
+    <p>Esa es la tesis de toda esta clase. Vamos a tomar un PostgreSQL con recursos limitados, lo vamos a romper en vivo, y después vamos a reconstruir nuestra forma de pensar sobre él, capa por capa. Vamos a pasar de <strong>~2,000 transacciones por segundo</strong> a más de <strong>100,000 transacciones por segundo</strong> en la misma máquina, sin tocar el hardware. Lo único que va a cambiar es cómo le hablamos a la base de datos.</p>
+
+    <p>Antes de empezar, dos términos que vas a ver una y otra vez:</p>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">OLTP</span> — Online Transaction Processing</span>
+        <p>Es el tipo de carga típica de una aplicación: muchas transacciones cortas, frecuentes, que leen y escriben pocas filas a la vez. Un e-commerce procesando órdenes, un banco moviendo plata entre cuentas, una red social guardando un "like" — todo eso es OLTP.</p>
+        <p>Se contrasta con <strong>OLAP</strong> (Online Analytical Processing), que son consultas largas sobre millones de filas para hacer reportes y análisis. Postgres puede hacer ambos, pero está optimizado para OLTP.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">TPS</span> — Transactions Per Second</span>
+        <p>La métrica reina del mundo OLTP. Cuántas transacciones completas (con su <code>COMMIT</code>) puede procesar tu base por segundo. Cuando alguien dice "este sistema aguanta 50k TPS", se refiere a esto.</p>
+        <p>Importante: TPS no es lo mismo que QPS (queries per second). Una transacción puede contener muchas queries.</p>
+    </div>
+
+    <div class="toc">
+        <h4>Recorrido</h4>
+        <ol>
+            <li><span class="num">00</span><a href="#fundamentos">Antes de empezar: los fundamentos</a></li>
+            <li><span class="num">01</span><a href="#crash">El crash inicial</a></li>
+            <li><span class="num">02</span><a href="#autopsia">¿Qué es una conexión?</a></li>
+            <li><span class="num">03</span><a href="#write-path">El camino de un INSERT</a></li>
+            <li><span class="num">04</span><a href="#fsync">Bottleneck #2: el muro del fsync</a></li>
+            <li><span class="num">05</span><a href="#group-commit">Group commit</a></li>
+            <li><span class="num">06</span><a href="#sync-off">synchronous_commit = off</a></li>
+            <li><span class="num">07</span><a href="#copy">Batching con COPY</a></li>
+            <li><span class="num">08</span><a href="#parallel">COPY en paralelo</a></li>
+            <li><span class="num">09</span><a href="#amdahl">La Ley de Amdahl</a></li>
+            <li><span class="num">10</span><a href="#hot-row">Bottleneck #5: hot rows</a></li>
+            <li><span class="num">11</span><a href="#shared-buffers">Bottleneck #3: shared_buffers</a></li>
+            <li><span class="num">12</span><a href="#mvcc">Bottleneck #4: MVCC y dead tuples</a></li>
+            <li><span class="num">13</span><a href="#instrument">Cheat sheet de instrumentación</a></li>
+            <li><span class="num">14</span><a href="#full-picture">La foto completa</a></li>
+            <li><span class="num">15</span><a href="#cierre">Cierre y próxima lección</a></li>
+            <li><span class="num">16</span><a href="#anexo">Anexos</a></li>
+        </ol>
+    </div>
+</section>
+
+<section class="beginner-section" id="fundamentos">
+    <span class="beginner-eyebrow">Nivel 0 · Antes de empezar</span>
+    <h2>Construyendo la <em>idea base</em></h2>
+
+    <p>Antes de meternos en la clase, vale la pena armar un mapa mental simple. Todo lo que sigue son detalles construidos sobre estas ideas. Si entendés esta sección, el resto del documento se vuelve mucho más fácil de leer.</p>
+
+    <h3>1. La idea más básica</h3>
+
+    <p><strong>Postgres es un programa que guarda datos en disco.</strong> Punto. Cuando le pedís que guarde algo, tiene que escribirlo en un disco físico. Cuando le pedís que lea algo, tiene que leerlo del disco (o de la memoria si está cacheado). Todo lo demás de la clase son <em>detalles de cómo lo hace y por qué a veces es lento</em>.</p>
+
+    <h3>2. Los 4 personajes principales</h3>
+
+    <p>En toda la clase aparecen siempre los mismos cuatro protagonistas, y todo el tiempo está pasando un viaje entre ellos. Vamos a verlos en acción siguiendo el camino de un <code>INSERT</code> simple, desde que sale del cliente hasta que vuelve la confirmación:</p>
+
+    <svg viewBox="0 0 620 410" preserveAspectRatio="xMidYMid meet" style="width:100%;max-width:620px;display:block;margin:1.5rem auto;font-family:var(--font-mono);">
+        <defs>
+            <marker id="flow-arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#c65d2a"/>
+            </marker>
+            <marker id="flow-arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#5a7a5e"/>
+            </marker>
+        </defs>
+
+        <!-- CAJAS DE ACTORES -->
+
+        <!-- Cliente (izquierda arriba) -->
+        <rect x="20" y="40" width="110" height="50" rx="6" fill="#f5f2eb" stroke="#1a1a1a" stroke-width="1.5"/>
+        <text x="75" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1a1a">Cliente</text>
+        <text x="75" y="78" text-anchor="middle" font-size="9" fill="#6b6560" font-family="Work Sans, sans-serif">tu app / script</text>
+
+        <!-- Postgres (centro arriba) -->
+        <rect x="240" y="40" width="140" height="50" rx="6" fill="#f5f2eb" stroke="#1a1a1a" stroke-width="1.5"/>
+        <text x="310" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1a1a">Postgres</text>
+        <text x="310" y="78" text-anchor="middle" font-size="9" fill="#6b6560" font-family="Work Sans, sans-serif">recibe, parsea, decide</text>
+
+        <!-- SO/Kernel (derecha arriba) -->
+        <rect x="475" y="40" width="125" height="50" rx="6" fill="#f5f2eb" stroke="#1a1a1a" stroke-width="1.5"/>
+        <text x="537" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1a1a">Sistema Operativo</text>
+        <text x="537" y="78" text-anchor="middle" font-size="9" fill="#6b6560" font-family="Work Sans, sans-serif">habla con el hardware</text>
+
+        <!-- Etiqueta de CPU (atrás de Postgres y SO) -->
+        <rect x="232" y="32" width="376" height="66" rx="8" fill="none" stroke="#9e9890" stroke-width="1" stroke-dasharray="4 3" opacity="0.6"/>
+        <text x="420" y="22" text-anchor="middle" font-size="9" font-style="italic" fill="#6b6560" font-family="Fraunces, serif">los dos corren sobre el CPU (cambia de "modo" entre ellos)</text>
+
+        <!-- RAM (centro abajo, debajo de Postgres) -->
+        <rect x="240" y="225" width="140" height="50" rx="6" fill="#ebe7dc" stroke="#5a7a5e" stroke-width="2"/>
+        <text x="310" y="245" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1a1a">Memoria · RAM</text>
+        <text x="310" y="263" text-anchor="middle" font-size="9" font-style="italic" fill="#5a7a5e" font-family="Fraunces, serif">rápida, volátil</text>
+
+        <!-- Disco (derecha abajo, debajo del SO) -->
+        <rect x="475" y="225" width="125" height="50" rx="6" fill="#ebe7dc" stroke="#c4553d" stroke-width="2"/>
+        <text x="537" y="245" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1a1a">Disco</text>
+        <text x="537" y="263" text-anchor="middle" font-size="9" font-style="italic" fill="#c4553d" font-family="Fraunces, serif">lento, permanente</text>
+
+        <!-- FLECHAS Y PASOS -->
+
+        <!-- Paso 1: Cliente → Postgres -->
+        <line x1="135" y1="65" x2="235" y2="65" stroke="#c65d2a" stroke-width="2" marker-end="url(#flow-arrow-orange)"/>
+        <circle cx="185" cy="50" r="11" fill="#c65d2a"/>
+        <text x="185" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="white">1</text>
+
+        <!-- Paso 2: Postgres → RAM (escribe el dato) -->
+        <line x1="290" y1="95" x2="290" y2="220" stroke="#c65d2a" stroke-width="2" marker-end="url(#flow-arrow-orange)"/>
+        <circle cx="270" cy="157" r="11" fill="#c65d2a"/>
+        <text x="270" y="161" text-anchor="middle" font-size="11" font-weight="700" fill="white">2</text>
+
+        <!-- Paso 3: Postgres → SO (le pide guardar) -->
+        <line x1="385" y1="65" x2="470" y2="65" stroke="#c65d2a" stroke-width="2" marker-end="url(#flow-arrow-orange)"/>
+        <circle cx="427" cy="50" r="11" fill="#c65d2a"/>
+        <text x="427" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="white">3</text>
+
+        <!-- Paso 4: SO → Disco -->
+        <line x1="537" y1="95" x2="537" y2="220" stroke="#c65d2a" stroke-width="2" marker-end="url(#flow-arrow-orange)"/>
+        <circle cx="557" cy="157" r="11" fill="#c65d2a"/>
+        <text x="557" y="161" text-anchor="middle" font-size="11" font-weight="700" fill="white">4</text>
+
+        <!-- Paso 5: Disco → SO (confirma, esto incluye la interrupción) -->
+        <line x1="510" y1="220" x2="510" y2="100" stroke="#5a7a5e" stroke-width="2" marker-end="url(#flow-arrow-green)"/>
+        <circle cx="490" cy="157" r="11" fill="#5a7a5e"/>
+        <text x="490" y="161" text-anchor="middle" font-size="11" font-weight="700" fill="white">5</text>
+
+        <!-- Paso 6: SO → Postgres (despierta a Postgres) -->
+        <line x1="470" y1="80" x2="385" y2="80" stroke="#5a7a5e" stroke-width="2" marker-end="url(#flow-arrow-green)"/>
+        <circle cx="427" cy="95" r="11" fill="#5a7a5e"/>
+        <text x="427" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="white">6</text>
+
+        <!-- Paso 7: Postgres → Cliente (OK) -->
+        <line x1="235" y1="80" x2="135" y2="80" stroke="#5a7a5e" stroke-width="2" marker-end="url(#flow-arrow-green)"/>
+        <circle cx="185" cy="95" r="11" fill="#5a7a5e"/>
+        <text x="185" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="white">7</text>
+
+        <!-- LEYENDA DE COLORES (abajo) -->
+        <line x1="40" y1="320" x2="80" y2="320" stroke="#c65d2a" stroke-width="2"/>
+        <text x="90" y="324" font-size="10" fill="#6b6560" font-family="Work Sans, sans-serif">pedido (ida)</text>
+
+        <line x1="200" y1="320" x2="240" y2="320" stroke="#5a7a5e" stroke-width="2"/>
+        <text x="250" y="324" font-size="10" fill="#6b6560" font-family="Work Sans, sans-serif">confirmación (vuelta)</text>
+
+        <text x="420" y="324" font-size="10" font-style="italic" fill="#6b6560" font-family="Fraunces, serif">la mayor parte del tiempo se va en el paso 4</text>
+
+        <!-- Anotación de tensión RAM/Disco -->
+        <line x1="385" y1="250" x2="470" y2="250" stroke="#9e9890" stroke-width="1" stroke-dasharray="3 3"/>
+        <text x="427" y="295" text-anchor="middle" font-size="10" font-style="italic" fill="#6b6560" font-family="Fraunces, serif">tensión central:</text>
+        <text x="427" y="308" text-anchor="middle" font-size="10" font-style="italic" fill="#6b6560" font-family="Fraunces, serif">RAM rápida vs Disco lento</text>
+
+        <!-- Aclaración sobre RAM ↔ Disco (que la RAM también puede ir al disco) -->
+        <path d="M 310 280 Q 310 345, 475 280" fill="none" stroke="#9e9890" stroke-width="1" stroke-dasharray="2 3"/>
+        <text x="392" y="368" text-anchor="middle" font-size="9" fill="#9e9890" font-family="Work Sans, sans-serif" font-style="italic">los datos viajan de RAM a Disco también</text>
+        <text x="392" y="380" text-anchor="middle" font-size="9" fill="#9e9890" font-family="Work Sans, sans-serif" font-style="italic">cuando hay que persistir (flecha 4)</text>
+    </svg>
+
+    <p>Los pasos en lenguaje humano:</p>
+
+    <ol style="counter-reset:pasos;">
+        <li><strong>El cliente le pide</strong> a Postgres que guarde algo (un <code>INSERT</code>).</li>
+        <li><strong>Postgres anota el dato en RAM</strong>, que es donde trabaja rápido. Pero acá no termina — si se cortara la luz ahora, el dato se perdería.</li>
+        <li><strong>Postgres le pide al sistema operativo</strong> que persista el dato. Postgres no puede tocar el disco directamente: tiene que pasar por el SO (esto se llama <em>syscall</em>).</li>
+        <li><strong>El SO le habla al disco.</strong> Acá se va casi todo el tiempo de la operación. El disco trabaja, mientras tanto el CPU puede atender otras cosas.</li>
+        <li><strong>El disco confirma</strong> que el dato está persistido (físicamente, a prueba de cortes de luz).</li>
+        <li><strong>El SO despierta a Postgres</strong> y le avisa "listo, se guardó".</li>
+        <li><strong>Postgres le responde "OK" al cliente.</strong> Recién acá la transacción está completa.</li>
+    </ol>
+
+    <p>Tres cosas importantes que se ven en este diagrama:</p>
+
+    <ul>
+        <li><strong>El CPU está atrás de todo</strong> (la caja punteada). Es el motor físico tanto de Postgres como del SO — ellos no son entidades separadas que viajan, son código corriendo sobre el mismo CPU que va cambiando de "modo".</li>
+        <li><strong>La RAM es la zona de trabajo rápida</strong>, pero todo lo importante eventualmente tiene que pasar al disco para que sobreviva a un apagón.</li>
+        <li><strong>El paso 4 es el que duele.</strong> Toda la clase es, en última instancia, sobre cómo hacer ese paso 4 menos seguido o más eficiente. Cada uno de los 5 cuellos de botella aparece en alguna parte de este flujo.</li>
+    </ul>
+
+    <p style="font-size:0.92rem;color:var(--text-secondary);font-style:italic;font-family:var(--font-display);border-left:2px solid var(--rule);padding-left:1rem;margin-top:1rem;">Si te interesa el detalle real de qué pasa dentro de los pasos 3 al 6 (syscalls, modos del CPU, interrupciones, controladores), tenemos esa explicación en un documento aparte para no recargar este. Para entender la clase no hace falta — alcanza con saber que "Postgres le pide al SO y el SO espera al disco".</p>
+
+    <h3>3. La pregunta central</h3>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.15rem;color:var(--ink);margin:1rem 0 1.5rem;border-left:3px solid var(--sage);padding-left:1rem;">¿Cuántas transacciones por segundo puede aguantar un solo nodo Postgres, y dónde se traba primero?</p>
+
+    <p>Es una pregunta de límites. La respuesta corta es: no es infinitamente rápido porque cada vez que le decís "guardá esto", tiene que escribirlo al disco antes de confirmarte que lo guardó. Y el disco es lento. Ahí empiezan todos los problemas y todas las soluciones.</p>
+
+    <h3>4. Los 5 cuellos de botella</h3>
+
+    <p>La clase identifica <strong>5 lugares</strong> donde Postgres se traba. En lenguaje humano primero, y al lado el término técnico que vas a ver en el resto del documento:</p>
+
+    <div class="bottleneck-table">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:40px;">#</th>
+                    <th>En humano</th>
+                    <th>En técnico</th>
+                    <th>¿Lo arregla más hardware?</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="cell-num">1</td>
+                    <td>"Demasiada gente hablando a la vez"</td>
+                    <td>Conexiones</td>
+                    <td class="cell-partial">A veces</td>
+                </tr>
+                <tr>
+                    <td class="cell-num">2</td>
+                    <td>"Escribir al disco tarda"</td>
+                    <td>fsync / WAL</td>
+                    <td class="cell-yes">Sí (disco más rápido)</td>
+                </tr>
+                <tr>
+                    <td class="cell-num">3</td>
+                    <td>"La memoria no alcanza para todo"</td>
+                    <td>shared_buffers</td>
+                    <td class="cell-yes">Sí (más RAM)</td>
+                </tr>
+                <tr>
+                    <td class="cell-num">4</td>
+                    <td>"Modificar datos deja basura"</td>
+                    <td>MVCC / dead tuples</td>
+                    <td class="cell-partial">Parcialmente</td>
+                </tr>
+                <tr>
+                    <td class="cell-num">5</td>
+                    <td>"Todos quieren tocar lo mismo"</td>
+                    <td>Hot rows / locks</td>
+                    <td class="cell-no">NO</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>Acá lo más importante: <strong>el cuello #5 es el único que no se arregla con hardware</strong>. Por más cores y discos que le tires, una fila se modifica una a la vez. La solución tiene que ser cambiar el diseño de la aplicación.</p>
+
+    <p>Cada uno de estos cuellos tiene su propia sección más adelante, donde lo desarmamos en detalle. Pero ya con esta tabla en la cabeza vas a poder ubicarte en cualquier punto del documento sin perderte.</p>
+
+    <div class="checkpoint-box">
+        <div class="label-cp">Checkpoint mental</div>
+        <p>Antes de avanzar, asegurate de poder contestar estas 4 preguntas sin mirar arriba:</p>
+        <ol>
+            <li>¿Cuáles son los 4 personajes que aparecen siempre?</li>
+            <li>¿Cuál es el "personaje lento" de los cuatro y por qué importa?</li>
+            <li>¿Cuál es la pregunta central de la clase?</li>
+            <li>¿Cuántos cuellos de botella principales hay, y cuál es el único que no se arregla con hardware?</li>
+        </ol>
+        <p>Si podés contestar las cuatro, ya tenés la estructura mental para leer el resto del documento sin perderte. Cada sección que sigue es zoom-in sobre alguna parte de lo que acabamos de ver.</p>
+    </div>
+</section>
+
+<section class="section" id="crash">
+    <span class="section-marker marker-demo">Demo en vivo · demo_oom.py</span>
+    <h2>Mirando cómo <em>muere</em></h2>
+
+    <p>Empezamos con algo brutal: matar a Postgres en vivo. No es un truco — es para que veas con tus propios ojos que la base de datos no es mágica, es un proceso de Linux que tiene límites físicos muy concretos.</p>
+
+    <p>El setup: un contenedor de Postgres con <strong>4 GB de RAM</strong>. Vamos a abrir <strong>500 conexiones</strong> simultáneas y ver qué pasa.</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">shell</span></div>
+        <div class="code-body"><span class="v">$</span> uv run python demos/demo_oom.py
+<span class="c"># Abre 500 conexiones</span>
+<span class="c"># Cada backend reserva ~50 MB</span>
+<span class="c"># Container: 4 GB RAM límite</span>
+<span class="c"># ...</span>
+<span class="s">OOM killed. El contenedor murió.</span></div>
+    </div>
+
+    <p>500 conexiones × 50 MB = <strong>25 GB</strong>. El contenedor tenía 4. La cuenta no cierra. El kernel de Linux entra en modo emergencia y mata a Postgres entero.</p>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">OOM</span> — Out Of Memory</span>
+        <p>Cuando un proceso (o conjunto de procesos) intenta usar más memoria física de la que el sistema puede ofrecerle, el kernel de Linux ejecuta el <strong>OOM killer</strong>: un componente que elige una víctima y la mata sin contemplaciones para liberar RAM.</p>
+        <p>El OOM killer no negocia, no avisa, no espera a que termines lo que estás haciendo. <strong>Mata el proceso al instante</strong>. Si ese proceso era Postgres, te quedaste sin base.</p>
+    </div>
+
+    <h3>¿Qué acaba de pasar?</h3>
+
+    <ul>
+        <li>Abrimos <strong>500 conexiones</strong> a un contenedor de Postgres.</li>
+        <li>Cada conexión es un <strong>proceso separado del sistema operativo</strong> (un <em>"backend"</em>).</li>
+        <li>Cada backend reservó alrededor de 50 MB de memoria privada.</li>
+        <li>Total demandado: ~25 GB. Límite del contenedor: 4 GB.</li>
+        <li>El OOM killer eligió a Postgres como víctima. <strong>Todo desapareció.</strong></li>
+    </ul>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">No hubo shutdown elegante. No se hizo flush del WAL (Write-Ahead Log). El trabajo en vuelo se <strong>perdió</strong>. Y esto pasa en producción todo el tiempo, en sistemas reales, con consecuencias reales.</span>
+    </div>
+
+    <div class="analogy">
+        <div class="analogy-label">Analogía</div>
+        <p>Pensá en una oficina con 4 escritorios y 500 personas que necesitan trabajar al mismo tiempo. No es que la oficina sea "lenta": es que físicamente no entran. El gerente (el kernel) eventualmente echa a alguien — y si echa a quien tenía las llaves de todo, el negocio cierra.</p>
+    </div>
+</section>
+
+<section class="section" id="autopsia">
+    <span class="section-marker marker-investigation">Investigación · Cuello #1</span>
+    <h2>¿Qué <em>es</em> una conexión, en realidad?</h2>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.1rem;color:var(--text-secondary);max-width:640px;margin-bottom:1.5rem;">"Demasiada gente hablando a la vez." Cada cliente conectado a Postgres ocupa un proceso del sistema operativo con su propia memoria. Si abrís demasiadas conexiones, te quedás sin RAM y el SO mata el proceso. <strong style="color:var(--ink);font-style:normal;">Más conexiones no es igual a más velocidad</strong> — pasado un punto, agregar conexiones empeora todo.</p>
+
+    <div class="mini-analogy">
+        <strong>Analogía:</strong> una oficina con 4 escritorios y 500 personas que quieren trabajar a la vez. No es que la oficina sea lenta — es que físicamente no entran.
+    </div>
+
+    <p>La pregunta parece tonta, pero es la base de todo. La mayoría de la gente piensa que una conexión es "un cable virtual" entre tu app y la base. En Postgres, una conexión es algo mucho más caro:</p>
+
+    <p><strong>Postgres usa un modelo de proceso por conexión.</strong> Cuando un cliente se conecta, el proceso principal (llamado <em>postmaster</em>) hace un <code>fork()</code> y crea un proceso hijo nuevo dedicado a ese cliente. Ese proceso hijo se llama <strong>backend</strong>.</p>
+
+    <div class="definition">
+        <span class="term">Backend (en Postgres)</span>
+        <p>Un proceso del sistema operativo que atiende exclusivamente a una conexión cliente. Cada backend tiene su propio espacio de memoria, su propio descriptor de archivos, su propia entrada en la tabla de procesos del kernel.</p>
+        <p>Esto es muy distinto a otras bases (como MySQL) que usan un modelo de threads. Cada modelo tiene sus ventajas y desventajas — Postgres priorizó <strong>aislamiento y robustez</strong> a cambio de mayor costo por conexión.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">RSS</span> — Resident Set Size</span>
+        <p>La RAM física que un proceso está ocupando ahora mismo. No es la memoria virtual (que puede ser mucho más), sino la que realmente está en los chips de RAM.</p>
+        <p>Cuando ves <code>htop</code> o <code>ps aux</code>, la columna RSS te dice cuánta RAM real consume cada backend. Para Postgres en idle suele ser 5–10 MB; bajo carga puede subir mucho más.</p>
+    </div>
+
+    <h3>De dónde sale el costo</h3>
+
+    <p>Cada backend de Postgres carga:</p>
+
+    <ul>
+        <li><strong>Código compartido:</strong> el binario de Postgres en sí (esto se comparte, no se duplica).</li>
+        <li><strong>Memoria privada:</strong> estructuras propias del proceso, su stack, sus variables locales.</li>
+        <li><code>work_mem</code>: memoria que se usa para sorts, hashes, joins. Cada operación de ese tipo dentro de una query puede consumir hasta <code>work_mem</code> entera.</li>
+        <li><strong>Buffers temporales:</strong> para tablas temporales, resultados intermedios.</li>
+        <li><strong>Cachés locales:</strong> de catálogos del sistema, planes de queries.</li>
+    </ul>
+
+    <p>Y por encima de todo eso está el costo del <strong>context switching</strong>: el kernel tiene que cambiar entre 500 procesos, lo que consume CPU pura sin que ningún proceso esté progresando. A más conexiones, más tiempo se va en cambiar de proceso y menos en hacer trabajo útil.</p>
+
+    <div class="formula-box">
+        <div class="formula">concurrencia_útil ≈ (<span class="accent">cores × 2</span>) + spindles_efectivos</div>
+    </div>
+
+    <p>Esta fórmula es una regla empírica clásica. Si tenés 8 cores y un disco SSD (que cuenta como un solo "spindle efectivo"), tu sweet spot está en torno a 17 conexiones activas. Pasarse de ahí no te da más throughput — te da menos.</p>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text">Por esto existe <code>pgbouncer</code> y herramientas similares. <strong>Connection pooling</strong> no es opcional cuando escalás: es la forma de tener miles de "conexiones" lógicas desde la aplicación pero solo decenas de conexiones físicas reales contra Postgres.</span>
+    </div>
+
+    <div class="definition">
+        <span class="term">Connection pooling</span>
+        <p>Patrón donde un proxy (como <code>pgbouncer</code>) mantiene un grupo pequeño de conexiones reales a Postgres y las multiplexa entre muchos clientes. La aplicación cree que tiene mil conexiones, pero realmente comparte cincuenta.</p>
+        <p>Tres modos típicos: <strong>session pooling</strong> (cada cliente tiene una conexión hasta que se desconecta), <strong>transaction pooling</strong> (la conexión vuelve al pool al terminar cada transacción) y <strong>statement pooling</strong> (vuelve después de cada query). Mientras más agresivo el pooling, menos features de Postgres podés usar.</p>
+    </div>
+
+    <h3>Cómo verlo con tus propios ojos</h3>
+
+    <p>Postgres expone una vista llamada <code>pg_stat_activity</code> donde cada fila es una conexión. Esto es oro puro para entender qué está pasando:</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">psql</span></div>
+        <div class="code-body"><span class="k">SELECT</span> pid, state, wait_event_type,
+       left(query, <span class="g">50</span>) <span class="k">AS</span> query
+  <span class="k">FROM</span> pg_stat_activity
+ <span class="k">WHERE</span> backend_type = <span class="s">'client backend'</span>;</div>
+    </div>
+
+    <p>Si abrís 50 conexiones y corrés esta query desde otra sesión, vas a ver 50 filas. Algunas en estado <code>idle</code> (esperando algo), otras <code>active</code> (ejecutando query), algunas con <code>wait_event_type</code> indicando qué están esperando (un lock, un I/O, etc.). Cada una tiene su <code>pid</code> — su número de proceso del sistema operativo. Si hicieras <code>ps aux | grep postgres</code> en la máquina, los verías a todos.</p>
+</section>
+
+<section class="section" id="write-path">
+    <span class="section-marker marker-bottleneck">El camino del write</span>
+    <h2>Un INSERT, <em>trazado de punta a punta</em></h2>
+
+    <p>Para entender los bottlenecks, primero hay que entender qué hace Postgres cuando recibe un <code>INSERT</code>. No es solo "escribir una fila" — son varios pasos coreografiados, y cada uno puede ser el cuello de botella.</p>
+
+    <svg class="seq-diagram" viewBox="0 0 520 200" preserveAspectRatio="xMidYMid meet">
+        <rect class="actor-box" x="30" y="2" width="60" height="20"/>
+        <text class="actor-label" x="60" y="16">Cliente</text>
+        <rect class="actor-box" x="145" y="2" width="70" height="20"/>
+        <text class="actor-label" x="180" y="16">Backend</text>
+        <rect class="actor-box" x="270" y="2" width="60" height="20"/>
+        <text class="actor-label" x="300" y="16">Heap</text>
+        <rect class="actor-box" x="380" y="2" width="50" height="20"/>
+        <text class="actor-label" x="405" y="16">WAL</text>
+        <rect class="actor-box" x="455" y="2" width="50" height="20"/>
+        <text class="actor-label" x="480" y="16">Disco</text>
+        <line class="lifeline" x1="60" y1="22" x2="60" y2="195"/>
+        <line class="lifeline" x1="180" y1="22" x2="180" y2="195"/>
+        <line class="lifeline" x1="300" y1="22" x2="300" y2="195"/>
+        <line class="lifeline" x1="405" y1="22" x2="405" y2="195"/>
+        <line class="lifeline" x1="480" y1="22" x2="480" y2="195"/>
+        <line class="msg-line" x1="60" y1="42" x2="177" y2="42"/>
+        <text class="msg-label" x="88" y="38">INSERT INTO orders</text>
+        <line class="msg-line" x1="180" y1="62" x2="297" y2="62"/>
+        <text class="msg-label" x="200" y="58">escribe tupla en página</text>
+        <line class="msg-line" x1="180" y1="82" x2="402" y2="82"/>
+        <text class="msg-label" x="240" y="78">append registro WAL</text>
+        <line class="msg-line" x1="180" y1="102" x2="297" y2="102"/>
+        <text class="msg-label" x="210" y="98">marca página dirty</text>
+        <rect class="block-box" x="395" y="115" width="95" height="35"/>
+        <text class="block-label" x="415" y="136">fsync()</text>
+        <line class="msg-line-red" x1="405" y1="118" x2="477" y2="118"/>
+        <text class="msg-label-bold" x="420" y="114">flush COMMIT</text>
+        <line class="msg-line-green" x1="477" y1="140" x2="408" y2="140"/>
+        <text class="msg-label" x="425" y="155" style="fill:var(--sage);">durable ✓</text>
+        <line class="msg-line-green" x1="180" y1="170" x2="63" y2="170"/>
+        <text class="msg-label" x="95" y="166" style="fill:var(--sage);">ACK → cliente</text>
+    </svg>
+
+    <p>Vamos paso a paso. Cuando el cliente manda <code>INSERT INTO orders ...</code>:</p>
+
+    <ol>
+        <li><strong>El backend recibe la query</strong> y la parsea, planifica y ejecuta.</li>
+        <li><strong>Escribe la tupla en una página del heap</strong> — pero no en el disco directamente, sino en una página en memoria (el buffer pool).</li>
+        <li><strong>Genera un registro en el WAL</strong> describiendo el cambio: "agregué la tupla X en la página Y".</li>
+        <li><strong>Marca la página como "dirty"</strong> (sucia), o sea, modificada en memoria pero todavía no escrita al disco de datos.</li>
+        <li><strong>En el COMMIT</strong>, fuerza el flush del WAL al disco con <code>fsync()</code>. Esto es lo que garantiza durabilidad.</li>
+        <li><strong>El disco confirma</strong> que el WAL está persistido.</li>
+        <li><strong>El backend manda ACK al cliente</strong>: tu transacción está confirmada.</li>
+    </ol>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">WAL</span> — Write-Ahead Log</span>
+        <p>El registro secuencial de todos los cambios que ocurren en la base. La regla es simple y sagrada: <strong>antes de modificar el archivo de datos en disco, primero registrá el cambio en el WAL</strong>.</p>
+        <p>¿Por qué? Porque si el sistema crashea, podés reproducir el WAL desde el último punto seguro y reconstruir todos los cambios. Sin WAL, un crash dejaría la base corrupta o con datos perdidos sin saber cuáles.</p>
+        <p>Es la versión "diario" de la base: en vez de actualizar el libro mayor cada vez (que sería caro), anotás cada operación en un cuaderno secuencial barato y al final del día consolidás todo.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term">Heap</span>
+        <p>El término que usa Postgres para los archivos donde se almacenan las filas reales de las tablas. Cada tabla tiene su heap, dividido en <strong>páginas de 8 KB</strong>. No tiene nada que ver con el "heap" de programación (la zona de memoria dinámica) — son conceptos distintos que comparten nombre.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term">Buffer pool / shared_buffers</span>
+        <p>El caché en memoria que Postgres mantiene de las páginas de 8 KB del heap. Cuando una query necesita leer una fila, primero busca la página en este pool. Si está, perfecto (cache hit). Si no, la lee del disco y la guarda ahí (cache miss).</p>
+        <p>El parámetro <code>shared_buffers</code> controla su tamaño. Es uno de los tunings más importantes de Postgres.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term">Página dirty (sucia)</span>
+        <p>Una página del buffer pool que fue modificada en memoria pero todavía no se escribió al disco de datos. Su cambio ya está registrado en el WAL (eso garantiza durabilidad), pero el archivo de datos en disco sigue teniendo la versión vieja.</p>
+        <p>El proceso <em>checkpointer</em> de Postgres se encarga de escribir las páginas sucias al disco periódicamente. Esto se llama un <strong>checkpoint</strong>.</p>
+    </div>
+
+    <h3>Los 5 puntos donde puede romperse</h3>
+
+    <p>Mirando este flujo, podemos identificar los 5 lugares donde el sistema puede convertirse en cuello de botella:</p>
+
+    <ol>
+        <li><strong>Conexiones</strong> — demasiados procesos, demasiada memoria, demasiado context switching.</li>
+        <li><strong>WAL fsync</strong> — el disco tarda en confirmar cada commit.</li>
+        <li><strong>shared_buffers</strong> — si las páginas no están en caché, hay que ir al disco.</li>
+        <li><strong>MVCC y vacuum</strong> — los UPDATE generan tuplas muertas que hay que limpiar.</li>
+        <li><strong>Locks</strong> — si muchas transacciones quieren la misma fila, se serializan.</li>
+    </ol>
+
+    <p>Vamos a recorrer cada uno.</p>
+</section>
+
+<section class="section" id="fsync">
+    <span class="section-marker marker-bottleneck">Bottleneck #2 · fsync</span>
+    <h2>El muro del <em>fsync</em></h2>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.1rem;color:var(--text-secondary);max-width:640px;margin-bottom:1.5rem;">"Escribir al disco tarda." Cuando hacés <code style="font-style:normal;">COMMIT</code>, Postgres no te confirma "listo" hasta que los datos están físicamente en el disco. Eso garantiza que sobrevivan a un apagón. Pero el disco es lento comparado con la RAM, y esa espera es el <strong style="color:var(--ink);font-style:normal;">primer techo</strong> que vas a encontrar.</p>
+
+    <div class="mini-analogy">
+        <strong>Analogía:</strong> un banco con 50 cajeros pero una sola máquina notarial al fondo. Cada operación tiene que pasar por esa máquina antes de cerrarse. La velocidad del banco es la velocidad de la máquina notarial.
+    </div>
+
+    <p>Este es, casi siempre, el primer cuello de botella que vas a encontrar. Y es el que más confunde a la gente porque se siente injusto: "tengo un SSD rapidísimo, ¿por qué Postgres es lento?".</p>
+
+    <div class="definition">
+        <span class="term">fsync</span>
+        <p>Una syscall (llamada al sistema operativo) que dice: <em>"no me devuelvas el control hasta que estos bytes estén físicamente persistidos en el medio de almacenamiento durable"</em>.</p>
+        <p>Sin <code>fsync</code>, cuando escribís a un archivo, el SO típicamente guarda los bytes en su page cache (en RAM) y te dice "listo" inmediatamente, planeando escribirlos al disco después. Eso es rápido pero peligroso: si se corta la luz en ese instante, perdés los datos. Con <code>fsync</code>, te garantiza que ya están en el disco.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">IOPS</span> — Input/Output Operations Per Second</span>
+        <p>La cantidad de operaciones de I/O por segundo que tu disco puede sostener. Es una métrica clave, distinta del throughput en MB/s.</p>
+        <p>Para referencia aproximada: un HDD da unos 100–200 IOPS, un SSD SATA unos 10,000 IOPS, un NVMe enterprise de gama alta puede dar 500,000+ IOPS. Pero para escrituras sincrónicas (con fsync), los números reales son mucho menores que los IOPS publicitados.</p>
+    </div>
+
+    <h3>El problema</h3>
+
+    <p>Cada <code>COMMIT</code> requiere que el WAL esté en disco durable antes de confirmar al cliente. Esto es lo que se llama <strong>durabilidad</strong> — la "D" de ACID.</p>
+
+    <ul>
+        <li>Cada COMMIT requiere flush del WAL a almacenamiento durable.</li>
+        <li><code>fsync()</code> = "no vuelvas hasta que los bits estén en el plato del disco".</li>
+        <li>Un NVMe SSD ofrece ~100k IOPS → techo de ~100k commits sincrónicos por segundo, en el mejor caso.</li>
+        <li>Una conexión, un INSERT a la vez → un fsync por commit.</li>
+    </ul>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">El disco se convierte en el <strong>punto de serialización</strong>. No importa cuántos cores tenga tu CPU si todas las transacciones pasan por la misma cola estrecha en el camino al almacenamiento.</span>
+    </div>
+
+    <div class="analogy">
+        <div class="analogy-label">Analogía</div>
+        <p>Imaginate un banco con 50 cajeros pero una sola máquina notarial certificadora al fondo. Por más rápido que atiendan los cajeros, cada operación tiene que ir, certificarse, y volver. La velocidad del banco es la velocidad de esa máquina notarial — los cajeros se la pasan haciendo cola para usarla.</p>
+        <p>El fsync es esa máquina certificadora.</p>
+    </div>
+
+    <h3>Demo: el cargador naive</h3>
+
+    <p>Para sentir el muro, vamos a escribir el código más ingenuo posible: una conexión, un INSERT a la vez, autocommit prendido.</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">load_naive.py</span></div>
+        <div class="code-body"><span class="v">conn</span> = psycopg.<span class="fn">connect</span>(DSN, autocommit=<span class="g">True</span>)
+<span class="k">for</span> _ <span class="k">in</span> <span class="fn">range</span>(<span class="g">100_000</span>):
+    cur.<span class="fn">execute</span>(<span class="s">"INSERT INTO orders ..."</span>)
+    <span class="c"># cada INSERT → COMMIT → fsync → ACK</span></div>
+    </div>
+
+    <p>Resultado esperado: <strong>~2,000 TPS</strong>. Si tu disco rinde 100k IOPS, ¿por qué llegamos solo a 2k? Porque cada transacción no usa solo un fsync — el round-trip completo (red + parse + ejecución + fsync + respuesta) toma del orden de medio milisegundo. 1 segundo / 0.5 ms ≈ 2,000.</p>
+
+    <p>En otras palabras: el sistema está <em>idle</em> la mayor parte del tiempo, esperando que el disco confirme. El CPU no está saturado. La red no está saturada. Es la latencia de fsync más todo el round-trip lo que limita el throughput.</p>
+</section>
+
+<section class="section" id="group-commit">
+    <span class="section-marker marker-bottleneck">Bottleneck #2 · workaround</span>
+    <h2>Group commit: <em>la concurrencia ayuda</em></h2>
+
+    <p>La primera mejora viene de un truco interno de Postgres: si varios backends piden COMMIT más o menos al mismo tiempo, en vez de hacer un fsync por cada uno, los <strong>agrupa y los persiste todos juntos en un solo fsync</strong>. Esto se llama <em>group commit</em>.</p>
+
+    <p>El fsync sigue siendo costoso, pero ahora un solo flush sirve para varios commits a la vez. La latencia individual no mejora, pero el throughput agregado sí.</p>
+
+    <svg class="seq-diagram" viewBox="0 0 440 145" preserveAspectRatio="xMidYMid meet">
+        <rect class="actor-box" x="10" y="2" width="65" height="18"/>
+        <text class="actor-label" x="42" y="14">Cliente A</text>
+        <rect class="actor-box" x="10" y="72" width="65" height="18"/>
+        <text class="actor-label" x="42" y="84">Cliente B</text>
+        <rect class="actor-box" x="150" y="37" width="60" height="18"/>
+        <text class="actor-label" x="180" y="49">WAL</text>
+        <rect class="actor-box" x="310" y="37" width="55" height="18"/>
+        <text class="actor-label" x="337" y="49">Disco</text>
+        <line class="lifeline" x1="42" y1="20" x2="42" y2="35"/>
+        <line class="lifeline" x1="42" y1="90" x2="42" y2="105"/>
+        <line class="lifeline" x1="180" y1="55" x2="180" y2="135"/>
+        <line class="lifeline" x1="337" y1="55" x2="337" y2="135"/>
+        <line class="msg-line" x1="75" y1="28" x2="177" y2="62"/>
+        <text class="msg-label" x="88" y="36">COMMIT</text>
+        <line class="msg-line" x1="75" y1="98" x2="177" y2="72"/>
+        <text class="msg-label" x="88" y="108">COMMIT</text>
+        <rect class="block-box" x="170" y="78" width="180" height="28"/>
+        <text class="block-label" x="210" y="96">1 fsync para los dos</text>
+        <line class="msg-line-red" x1="180" y1="85" x2="334" y2="85"/>
+        <line class="msg-line-green" x1="180" y1="120" x2="50" y2="120"/>
+        <text class="msg-label" x="85" y="130" style="fill:var(--sage);">ACK A + ACK B</text>
+    </svg>
+
+    <h3>Cómo escala</h3>
+
+    <ul>
+        <li>Múltiples backends commiteando → Postgres batch-ea sus flushes de WAL.</li>
+        <li>Un fsync sirve para varios commits → costo amortizado.</li>
+        <li>10 conexiones: ~5× de mejora.</li>
+        <li>50 conexiones: ~8× de mejora.</li>
+        <li>Más allá: rendimientos decrecientes por contención en el lock del WAL.</li>
+    </ul>
+
+    <h3>El "sweet spot"</h3>
+
+    <p>Si graficás TPS contra cantidad de conexiones, no es una línea recta. Es una curva con tres zonas:</p>
+
+    <ol>
+        <li><strong>Subida (1 a ~10-20 conexiones):</strong> cada conexión adicional aporta porque hay capacidad ociosa.</li>
+        <li><strong>Sweet spot (~20-100 conexiones, depende del hardware):</strong> el sistema rinde al máximo. Aquí es donde querés operar.</li>
+        <li><strong>Degradación (más allá del sweet spot):</strong> agregar conexiones <em>baja</em> el TPS. Más context switching, más contención de locks internos, más memoria total.</li>
+    </ol>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text">Esto explica por qué subir <code>max_connections</code> a 5,000 no te da más performance — te da menos. La intuición "más es mejor" falla acá.</span>
+    </div>
+
+    <h3>Demo: cargador async</h3>
+
+    <p>El mismo código pero abriendo varias conexiones en paralelo (con asyncio):</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">shell</span></div>
+        <div class="code-body"><span class="c"># 10 conexiones</span>
+<span class="v">$</span> uv run python load_async.py -c <span class="g">10</span>  <span class="c"># ~9k TPS</span>
+
+<span class="c"># 50 conexiones</span>
+<span class="v">$</span> uv run python load_async.py -c <span class="g">50</span>  <span class="c"># ~16k TPS</span></div>
+    </div>
+
+    <p>El mismo disco, el mismo código, pero ahora con concurrencia: pasamos de 2k a 16k TPS. <strong>8× de mejora sin tocar nada de hardware.</strong> Todo el mérito es del group commit.</p>
+</section>
+
+<div class="big-quote">
+    <div class="label">~2k → ~16k TPS</div>
+    <h3>¿Podemos ir más rápido —<br><em>sin perder datos?</em></h3>
+    <p>Group commit ayudó. Pero fsync sigue siendo el cuello de botella.<br>Dos opciones: saltarlo, o batchearlo agresivamente.</p>
+</div>
+
+<section class="section" id="sync-off">
+    <span class="section-marker marker-bottleneck">Bottleneck #2 · opción nuclear</span>
+    <h2>Sacando el <em>freno del fsync</em></h2>
+
+    <p>Postgres tiene un parámetro llamado <code>synchronous_commit</code>. Por default está en <code>on</code>: cada COMMIT espera el fsync antes de confirmar al cliente. Si lo ponés en <code>off</code>, el COMMIT vuelve inmediatamente y el WAL se flushea en background, en batches.</p>
+
+    <h3>El trade-off</h3>
+
+    <div class="two-col">
+        <div class="col-card win">
+            <h4>Ganás</h4>
+            <ul>
+                <li>El COMMIT vuelve <strong>al instante</strong>.</li>
+                <li>El WAL se sigue escribiendo, pero no se hace fsync por commit individual.</li>
+                <li>El background writer flushea en lotes grandes.</li>
+                <li>Throughput considerablemente mayor.</li>
+            </ul>
+        </div>
+        <div class="col-card lose">
+            <h4>Perdés</h4>
+            <ul>
+                <li>Si el sistema crashea, perdés hasta <strong>200 ms</strong> de transacciones ya confirmadas al cliente.</li>
+                <li>A 50k TPS × 200 ms = <span class="hl">10,000 transacciones</span> que el cliente cree que están guardadas pero no.</li>
+                <li><strong>No es corrupción</strong> — la base queda consistente, solo perdés commits que ya respondiste como exitosos.</li>
+            </ul>
+        </div>
+    </div>
+
+    <p>Vale la pena detenerse en esa distinción porque es importante: <code>synchronous_commit = off</code> <strong>no rompe</strong> la base. La integridad referencial se mantiene, las restricciones se respetan, no hay datos a medio escribir. Lo que pasa es que algunas transacciones que respondiste con éxito al cliente, después del crash van a haber desaparecido como si nunca hubieran ocurrido.</p>
+
+    <div class="analogy">
+        <div class="analogy-label">Analogía</div>
+        <p>Es como mandar un email diciendo "transferencia confirmada" antes de que el banco haya procesado realmente la operación. Si todo va bien, el cliente recibe la guita y todos contentos. Si justo en ese momento se corta todo, el cliente cree que pagó pero no pagó. La base no quedó corrupta — pero la palabra que le dimos al cliente no se cumplió.</p>
+    </div>
+
+    <h3>¿Cuándo es aceptable?</h3>
+
+    <p>Esta no es una decisión técnica, es una decisión de negocio. Hay casos donde tiene sentido:</p>
+
+    <ul>
+        <li><strong>Logging y métricas:</strong> si perdés 200ms de logs en un crash poco frecuente, no pasa nada grave.</li>
+        <li><strong>Eventos analíticos:</strong> el dashboard puede tolerar perder algunos eventos.</li>
+        <li><strong>Cachés y datos derivados:</strong> los podés regenerar.</li>
+        <li><strong>Sesiones de usuario:</strong> el peor caso es que el usuario tenga que loguearse de nuevo.</li>
+    </ul>
+
+    <p>Y casos donde <em>jamás</em>:</p>
+
+    <ul>
+        <li><strong>Pagos, transferencias, contabilidad.</strong></li>
+        <li><strong>Operaciones legales o reguladas.</strong></li>
+        <li><strong>Historiales médicos.</strong></li>
+        <li>Cualquier cosa donde "le dije al cliente que sí pero no lo hicimos" sea un problema serio.</li>
+    </ul>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">¿No te lo creés? <code>demo_sync_loss.py</code> inserta filas, mata el contenedor, y cuenta cuántas faltan al levantar de nuevo. Prueba real, no teórica.</span>
+    </div>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">shell</span></div>
+        <div class="code-body"><span class="v">$</span> uv run python load_async.py -c <span class="g">50</span> --no-sync
+
+<span class="c"># Esperado: ~17k+ TPS</span>
+<span class="c"># Comparar: 16k con sync on</span></div>
+    </div>
+
+    <p>El número absoluto no es lo impresionante (la mejora es modesta a esta escala), sino que <strong>ahora sabés que tenés esa palanca</strong> y entendés exactamente qué te cuesta usarla.</p>
+
+    <h3>Niveles intermedios</h3>
+
+    <p>Hay opciones intermedias entre <code>on</code> y <code>off</code> que vale la pena conocer:</p>
+
+    <ul>
+        <li><code>synchronous_commit = local</code> — sincrónico al disco local, pero no espera réplicas (solo aplica si tenés streaming replication).</li>
+        <li><code>synchronous_commit = remote_write</code> — espera a que la réplica reciba pero no a que persista.</li>
+        <li><code>synchronous_commit = remote_apply</code> — espera a que la réplica aplique el cambio.</li>
+    </ul>
+
+    <p>Estas opciones son útiles cuando tenés alta disponibilidad y querés balancear durabilidad con latencia.</p>
+</section>
+
+<section class="section" id="copy">
+    <span class="section-marker marker-bottleneck-4">Bottleneck #2 · eliminado</span>
+    <h2>Batching: el protocolo <em>COPY</em></h2>
+
+    <p>La técnica anterior (sync off) cambia velocidad por durabilidad. Esta no: <strong>COPY te da velocidad gratis</strong>. Sin trade-offs ocultos. Solo requiere que repenses cómo cargás datos.</p>
+
+    <div class="definition">
+        <span class="term">COPY (protocolo)</span>
+        <p>Una instrucción nativa de PostgreSQL diseñada específicamente para carga masiva. En vez de mandar mil <code>INSERT</code>s separados con sus mil parses, mil planificaciones, mil round-trips de red y mil fsyncs, mandás <strong>un solo comando que streamea todas las filas en formato binario</strong>.</p>
+        <p>Existe desde siempre en Postgres y la mayoría de los drivers (psycopg incluido) lo exponen. Es la herramienta correcta para cargar datos masivos.</p>
+    </div>
+
+    <h3>Por qué es tanto más rápido</h3>
+
+    <p>Cuando hacés 1,000 INSERTs separados, cada uno paga el costo completo:</p>
+
+    <ul>
+        <li>Round-trip de red (cliente → server → cliente).</li>
+        <li>Parse del SQL (Postgres entiende qué le pediste).</li>
+        <li>Plan de ejecución.</li>
+        <li>Ejecución.</li>
+        <li>Si está en autocommit: COMMIT individual con fsync.</li>
+        <li>ACK.</li>
+    </ul>
+
+    <p>Multiplicá eso por mil. Con COPY, hacés todo eso <strong>una sola vez</strong> y después solo streameás bytes.</p>
+
+    <svg class="seq-diagram" viewBox="0 0 520 155" preserveAspectRatio="xMidYMid meet">
+        <text class="actor-label" x="75" y="10" style="font-size:8px;fill:var(--terracotta);">Naive: N round-trips</text>
+        <rect class="actor-box" x="10" y="16" width="50" height="16"/>
+        <text class="actor-label" x="35" y="27" style="font-size:7px;">Cliente</text>
+        <rect class="actor-box" x="110" y="16" width="50" height="16"/>
+        <text class="actor-label" x="135" y="27" style="font-size:7px;">PG</text>
+        <line class="lifeline" x1="35" y1="32" x2="35" y2="145"/>
+        <line class="lifeline" x1="135" y1="32" x2="135" y2="145"/>
+        <line class="msg-line" x1="35" y1="44" x2="132" y2="44"/>
+        <text class="msg-label" x="55" y="40" style="font-size:6px;">INSERT #1</text>
+        <line class="msg-line-red" x1="135" y1="54" x2="135" y2="54"/>
+        <text class="msg-label-bold" x="140" y="54" style="font-size:6px;">fsync</text>
+        <line class="msg-line-green" x1="132" y1="60" x2="38" y2="60"/>
+        <text class="msg-label" x="65" y="68" style="font-size:6px;fill:var(--sage);">ACK</text>
+        <line class="msg-line" x1="35" y1="78" x2="132" y2="78"/>
+        <text class="msg-label" x="55" y="74" style="font-size:6px;">INSERT #2</text>
+        <line class="msg-line-red" x1="135" y1="88" x2="135" y2="88"/>
+        <text class="msg-label-bold" x="140" y="88" style="font-size:6px;">fsync</text>
+        <line class="msg-line-green" x1="132" y1="94" x2="38" y2="94"/>
+        <text class="msg-label" x="65" y="102" style="font-size:6px;fill:var(--sage);">ACK</text>
+        <text class="msg-label" x="55" y="120" style="font-size:7px;">… × 1,000</text>
+        <text class="msg-label-bold" x="35" y="140" style="font-size:7px;">1,000 fsyncs</text>
+        <line x1="195" y1="10" x2="195" y2="150" stroke="var(--rule)" stroke-width="0.8" stroke-dasharray="3 3"/>
+        <text class="actor-label" x="360" y="10" style="font-size:8px;fill:var(--sage);">COPY: 1 round-trip</text>
+        <rect class="actor-box" x="270" y="16" width="50" height="16"/>
+        <text class="actor-label" x="295" y="27" style="font-size:7px;">Cliente</text>
+        <rect class="actor-box" x="400" y="16" width="50" height="16"/>
+        <text class="actor-label" x="425" y="27" style="font-size:7px;">PG</text>
+        <line class="lifeline" x1="295" y1="32" x2="295" y2="145"/>
+        <line class="lifeline" x1="425" y1="32" x2="425" y2="145"/>
+        <rect style="fill:var(--sage);opacity:0.15;rx:2;" x="288" y="38" width="144" height="55"/>
+        <line class="msg-line" x1="295" y1="48" x2="422" y2="48"/>
+        <text class="msg-label" x="320" y="44" style="font-size:6px;">stream COPY (1,000 filas)</text>
+        <line class="msg-line" x1="295" y1="60" x2="422" y2="60"/>
+        <line class="msg-line" x1="295" y1="70" x2="422" y2="70"/>
+        <line class="msg-line" x1="295" y1="80" x2="422" y2="80"/>
+        <text class="msg-label" x="340" y="78" style="font-size:6px;">… binario</text>
+        <rect class="block-box" x="415" y="98" width="80" height="20"/>
+        <text class="block-label" x="425" y="112" style="font-size:6.5px;">1 fsync</text>
+        <line class="msg-line-green" x1="422" y1="128" x2="298" y2="128"/>
+        <text class="msg-label" x="330" y="140" style="font-size:7px;fill:var(--sage);font-weight:700;">1 ACK, 1 fsync</text>
+    </svg>
+
+    <h3>Niveles de batching</h3>
+
+    <p>Hay un escalón intermedio entre INSERTs uno por uno y COPY: <code>executemany</code>, que pipelinea muchos INSERTs en una sola conexión sin esperar el ACK de cada uno. Es mejor que naive, pero no llega ni cerca de COPY.</p>
+
+    <ul>
+        <li><strong>Naive:</strong> ~2k TPS — un INSERT a la vez con fsync por commit.</li>
+        <li><strong>executemany:</strong> ~30k TPS — INSERTs pipelineados, menos round-trips.</li>
+        <li><strong>COPY:</strong> ~100k+ TPS — stream binario, parse único, fsync por batch.</li>
+    </ul>
+
+    <div class="callout callout-win">
+        <span class="callout-icon">✓</span>
+        <span class="callout-text">El batching es <strong>gratis</strong> — no hay trade-off de durabilidad. Simplemente menos operaciones por commit.</span>
+    </div>
+
+    <h3>Demo: COPY</h3>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">shell</span></div>
+        <div class="code-body"><span class="v">$</span> uv run python experiment_batch.py
+<span class="c"># una sola conexión todo el tiempo</span>
+
+<span class="c"># executemany  → ~30k TPS</span>
+<span class="c"># COPY         → ~100k+ TPS</span>
+<span class="c"># vs naive     → 53× de mejora</span></div>
+    </div>
+
+    <p>Una sola conexión. Sin paralelismo. Sin trucos. <strong>53× más rápido que naive</strong>. Solo menos fsyncs.</p>
+
+    <h3>Cuándo usar qué</h3>
+
+    <ul>
+        <li><strong>INSERT individual:</strong> cuando los datos llegan de a uno (ej: una API recibiendo requests). Está bien.</li>
+        <li><strong>executemany:</strong> cuando tenés un batch razonable (cientos a miles de filas) que llegan juntas.</li>
+        <li><strong>COPY:</strong> cuando tenés cargas masivas (decenas de miles a millones), ETLs, imports iniciales, ingesta de archivos.</li>
+    </ul>
+</section>
+
+<section class="section" id="parallel">
+    <span class="section-marker marker-demo">Demo · experiment_parallel_copy.py</span>
+    <h2>Parallel COPY: <em>no es lineal</em></h2>
+
+    <p>Si una conexión con COPY te da 100k+ TPS, ¿qué pasa si paralelizás? Imaginate 8 procesos cada uno haciendo COPY a una región distinta de la tabla. ¿Te da 800k? No exactamente.</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">shell</span></div>
+        <div class="code-body"><span class="v">$</span> uv run python experiment_parallel_copy.py -c <span class="g">1</span>  <span class="c">#  133k TPS   1.0×</span>
+<span class="v">$</span> uv run python experiment_parallel_copy.py -c <span class="g">4</span>  <span class="c">#  200k TPS   1.5×</span>
+<span class="v">$</span> uv run python experiment_parallel_copy.py -c <span class="g">8</span>  <span class="c">#  400k TPS   3.0×</span>
+<span class="c"># filas disjuntas — sin contención de fila</span></div>
+    </div>
+
+    <p>Escala — pero <strong>sub-linealmente</strong>. 8 workers no dan 8× de mejora; dan ~3×. ¿Por qué?</p>
+
+    <p>Porque incluso cuando las filas no se pisan entre sí, hay un recurso compartido que no se puede paralelizar: <strong>el WAL</strong>. Postgres tiene un único stream secuencial de WAL, y para escribir en él hay que tomar un lock interno. Ese lock es el cuello de botella oculto cuando el resto está optimizado.</p>
+
+    <p>Esto nos lleva a una de las leyes más importantes de la computación paralela.</p>
+</section>
+
+<div class="big-quote">
+    <div class="label">~2k → ~400k TPS</div>
+    <h3>fsync: <em>resuelto.</em><br>¿Qué se rompe ahora?</h3>
+    <p>El COPY paralelo escala — pero el lock del WAL lo capa en ~3× para 8 workers.<br>Tiempo de conocer un bottleneck donde la fracción serial es <em>100%</em>.</p>
+</div>
+
+<section class="section" id="amdahl">
+    <span class="section-marker marker-theory">Teoría</span>
+    <h2>La Ley de <em>Amdahl</em></h2>
+
+    <p>Esta es de las pocas leyes "duras" en computación. La formuló Gene Amdahl en 1967 y describe el límite máximo de mejora que podés conseguir paralelizando un proceso, dado que siempre hay alguna parte que tiene que ser serial.</p>
+
+    <div class="formula-box">
+        <div class="formula">Speedup = 1 / ( <span class="accent">S</span> + (1 − <span class="accent">S</span>) / N )</div>
+    </div>
+
+    <p>Donde:</p>
+
+    <ul>
+        <li><strong>S</strong> = la fracción del trabajo que es <em>serial</em> (no se puede paralelizar).</li>
+        <li><strong>N</strong> = el número de workers paralelos.</li>
+    </ul>
+
+    <h3>Lo que significa</h3>
+
+    <p>Si en tu proceso hay aunque sea un 5% que tiene que ocurrir secuencialmente (un solo recurso compartido, un lock, una fila que actualizar), ese 5% pone un techo absoluto al speedup posible. Específicamente: el speedup máximo es <code>1/S</code>.</p>
+
+    <ul>
+        <li>Si S = 5% (0.05), speedup máximo = 1/0.05 = <strong>20×</strong>. Aunque tengas un millón de cores.</li>
+        <li>Si S = 10%, speedup máximo = <strong>10×</strong>.</li>
+        <li>Si S = 50%, speedup máximo = <strong>2×</strong>.</li>
+    </ul>
+
+    <p>Esa es la parte que sorprende a la gente: no importa cuánto hardware tires al problema, la fracción serial te marca el techo.</p>
+
+    <div class="analogy">
+        <div class="analogy-label">Analogía</div>
+        <p>Imaginate que para hacer una pizza, 90% del tiempo es preparar y hornear (paralelizable: cuantos más hornos, más pizzas) pero el 10% restante es que una sola persona tiene que firmar la nota de pedido. Aunque tengas 100 hornos, todas las pizzas tienen que pasar por esa firma. El cuello de botella es la firma, no los hornos.</p>
+    </div>
+
+    <h3>Aplicado a Postgres</h3>
+
+    <ul>
+        <li>El <strong>fsync del WAL</strong> es serial — un disco, una cola de flush.</li>
+        <li>Los <strong>locks de fila</strong> son seriales — solo una transacción tiene la fila a la vez.</li>
+        <li>Aún con conexiones infinitas, el speedup está limitado por <code>1/S</code>.</li>
+    </ul>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text">Esto explica matemáticamente por qué pasar el sweet spot <strong>degrada</strong> performance. Más conexiones agregan overhead (procesos, context switches, memoria, contención de locks) sin reducir la fracción serial.</span>
+    </div>
+
+    <p>Cuando entendés Amdahl, dejás de buscar "más conexiones = más TPS" y empezás a buscar "¿cuál es mi fracción serial y cómo la reduzco?". Esa es una pregunta mucho más productiva.</p>
+</section>
+
+<section class="section" id="hot-row">
+    <span class="section-marker marker-bottleneck-2">Bottleneck #5 · hot rows</span>
+    <h2>El colapso del <em>hot row</em></h2>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.1rem;color:var(--text-secondary);max-width:640px;margin-bottom:1.5rem;">"Todos quieren tocar lo mismo." Si 50 clientes quieren modificar la <strong style="color:var(--ink);font-style:normal;">misma fila al mismo tiempo</strong>, Postgres los pone en fila india. Trabajan uno a la vez. Por más hardware que tengas, una fila se modifica de a una. La solución es <strong style="color:var(--ink);font-style:normal;">arquitectónica</strong>: hay que repensar el diseño.</p>
+
+    <div class="mini-analogy">
+        <strong>Analogía:</strong> un baño con una sola taza y 50 personas en la cola. No importa cuántos otros baños tenga el edificio si todas quieren ese baño.
+    </div>
+
+    <p>Hasta acá veníamos optimizando el camino "feliz": muchos INSERTs a filas distintas, sin conflicto. Pero la realidad de OLTP es muchas veces lo opuesto. ¿Qué pasa cuando muchas transacciones quieren modificar <em>la misma fila</em>?</p>
+
+    <p>Ejemplos clásicos:</p>
+
+    <ul>
+        <li>Un <strong>contador de stock</strong> de un producto popular: cada compra hace <code>UPDATE stock SET cantidad = cantidad - 1 WHERE producto_id = 42</code>.</li>
+        <li>El <strong>balance de una cuenta corporativa</strong> que recibe muchas transferencias.</li>
+        <li>Un <strong>contador de visitas</strong> en un dashboard.</li>
+        <li>El <strong>"líder" en un leaderboard</strong> con muchísimas actualizaciones.</li>
+    </ul>
+
+    <h3>Por qué se serializa</h3>
+
+    <p>Postgres garantiza que los UPDATEs son atómicos por fila. Cuando una transacción quiere modificar la fila 42, toma un <strong>row lock</strong>. Las demás transacciones que quieren la misma fila se quedan esperando en una <strong>cola</strong>.</p>
+
+    <div class="definition">
+        <span class="term">Row lock (lock de fila)</span>
+        <p>Un mecanismo interno de Postgres que asegura que solo una transacción puede modificar una fila específica a la vez. Las demás esperan hasta que la primera haga COMMIT o ROLLBACK.</p>
+        <p>Es lo que hace que tus UPDATEs sean correctos bajo concurrencia — pero también lo que serializa el acceso cuando hay contención.</p>
+    </div>
+
+    <p>Con 50 backends todos compitiendo por la misma fila:</p>
+
+    <ul>
+        <li>Solo uno trabaja a la vez.</li>
+        <li>Los otros 49 están en estado <code>wait_event_type = 'Lock'</code>.</li>
+        <li>Más tiempo se va en esperar y comunicarse que en hacer trabajo.</li>
+        <li>El throughput total es <em>peor</em> que con 1 sola conexión.</li>
+    </ul>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">SQL — el patrón clásico de hot row</span></div>
+        <div class="code-body"><span class="c">-- 50 backends, todos golpeando la misma fila</span>
+<span class="k">UPDATE</span> orders <span class="k">SET</span> amount = amount + <span class="g">1</span> <span class="k">WHERE</span> id = <span class="g">1</span>;</div>
+    </div>
+
+    <h3>El resultado real</h3>
+
+    <p>Demo en vivo: 50 conexiones updateando una sola fila → <strong>~2,800 TPS</strong>. Comparalo con COPY de antes: una sola conexión nos daba 100k+ TPS. <strong>Más concurrencia nos hace más lentos.</strong></p>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">No hay tuning que arregle esto. No hay hardware que arregle esto. Las soluciones son <strong>arquitectónicas</strong>.</span>
+    </div>
+
+    <h3>Soluciones reales</h3>
+
+    <p>Cuando te encontrás con un hot row, las opciones reales son:</p>
+
+    <ul>
+        <li><strong>Sharding del hot row:</strong> en vez de una fila para "stock global", tenés 100 filas (stock_shard_0 ... stock_shard_99). Cada UPDATE elige una shard random. La lectura suma todas. Esto convierte 1 fila caliente en 100 filas tibias.</li>
+        <li><strong>Optimistic locking:</strong> en vez de bloquear, leés el valor actual, calculás el nuevo, e intentás escribir solo si nadie cambió la fila. Si fallás, reintentás. Funciona bien con poca contención, mal con mucha.</li>
+        <li><strong>Queue de updates:</strong> en vez de updates directos, escribís a un log de eventos y un proceso aparte consolida los cambios en batches.</li>
+        <li><strong>Caché de escritura:</strong> el valor se mantiene en Redis o similar y se persiste a Postgres periódicamente.</li>
+        <li><strong>Repensar el modelo:</strong> ¿es realmente necesario tener un único contador? ¿o podemos sumar al final?</li>
+    </ul>
+
+    <h3>Cómo verlo</h3>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">psql — detectar locks</span></div>
+        <div class="code-body"><span class="k">SELECT</span> pid, wait_event_type, wait_event,
+       state, left(query, <span class="g">40</span>) <span class="k">AS</span> query
+  <span class="k">FROM</span> pg_stat_activity
+ <span class="k">WHERE</span> wait_event_type = <span class="s">'Lock'</span>;</div>
+    </div>
+
+    <p>Si en producción ves muchas filas con <code>wait_event_type = 'Lock'</code> apuntando todas al mismo objeto, encontraste tu hot row. Esa query debería ser parte de tu kit básico de diagnóstico.</p>
+</section>
+
+<div class="big-quote">
+    <div class="label">Más allá del throughput</div>
+    <h3>Los <em>costos ocultos</em></h3>
+    <p>El TPS se ve bien. ¿Pero a dónde se va tu RAM?<br>¿Y qué está haciendo MVCC en silencio con tu tabla?</p>
+</div>
+
+<section class="section" id="shared-buffers">
+    <span class="section-marker marker-bottleneck-3">Bottleneck #3 · shared_buffers</span>
+    <h2>Shared buffers y el problema del <em>double buffering</em></h2>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.1rem;color:var(--text-secondary);max-width:640px;margin-bottom:1.5rem;">"La memoria no alcanza para todo." Postgres mantiene una caché en RAM de los datos más usados. El sistema operativo también cachea por su lado. Si configurás mal los tamaños, terminás <strong style="color:var(--ink);font-style:normal;">guardando lo mismo dos veces</strong> y desperdiciando memoria.</p>
+
+    <div class="mini-analogy">
+        <strong>Analogía:</strong> tener dos heladeras chicas en vez de una grande. Las dos tienen leche, huevos y manteca, pero ninguna tiene lugar para las verduras. Hubieras estado mejor con una sola.
+    </div>
+
+    <p>Postgres tiene su propio caché en memoria (<code>shared_buffers</code>). El sistema operativo también tiene su propio caché (el <em>page cache</em>). Ambos pueden cachear las mismas páginas. Esto se llama <strong>double buffering</strong> y es una de las razones por las que el tuning de <code>shared_buffers</code> es delicado.</p>
+
+    <h3>El conflicto</h3>
+
+    <p>Cuando Postgres lee una página de 8 KB del disco, ocurre lo siguiente:</p>
+
+    <ol>
+        <li>El sistema operativo lee del disco al page cache del kernel.</li>
+        <li>Postgres copia esa página de su page cache a su buffer pool (<code>shared_buffers</code>).</li>
+        <li>Ahora la misma página está en dos lugares: en RAM del kernel y en RAM de Postgres.</li>
+    </ol>
+
+    <p>Si ponés <code>shared_buffers</code> demasiado grande (digamos, 80% de la RAM), básicamente le estás diciendo a Postgres "guardalo todo vos". Pero el kernel <em>igual</em> va a cachear las páginas que pasan por él. Resultado: estás cacheando todo dos veces y desperdiciando RAM.</p>
+
+    <p>Si ponés <code>shared_buffers</code> demasiado chico, dependés mucho del page cache del kernel — que es bueno pero no tan bueno como el de Postgres (Postgres sabe más sobre qué páginas son importantes para sus consultas).</p>
+
+    <p>La regla heurística es <strong>25% de la RAM total</strong>. No por capricho — es el balance que minimiza el double buffering manteniendo un buffer pool útil.</p>
+
+    <h3>El problema del checkpoint</h3>
+
+    <p>Cuando se modifican páginas en <code>shared_buffers</code>, quedan marcadas como <em>dirty</em>. Periódicamente, el proceso <em>checkpointer</em> las escribe al disco. Esto se llama un <strong>checkpoint</strong>.</p>
+
+    <div class="definition">
+        <span class="term">Checkpoint</span>
+        <p>Operación periódica donde Postgres escribe todas las páginas dirty del buffer pool al disco. Esto le permite truncar el WAL hasta el punto del checkpoint (si crashea, solo necesita reproducir desde ahí).</p>
+        <p>Configurado por <code>checkpoint_timeout</code> (default 5 min) y <code>max_wal_size</code>. Cuando uno de los dos se cumple, dispara un checkpoint.</p>
+    </div>
+
+    <p>Acá está el problema: si tu workload es write-heavy y tenés un buffer pool grande con muchas páginas dirty, cuando llega el checkpoint <strong>tiene que escribir todo al disco de golpe</strong>. Eso satura el I/O y hace que la latencia de tus queries (incluyendo las de lectura) se dispare durante unos segundos.</p>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">Para workloads de escritura intensa: si los checkpoints causan picos de I/O, tu latencia tiene picos correlacionados. Tunear <code>checkpoint_completion_target</code> ayuda a "estirar" el checkpoint en el tiempo en vez de hacerlo de golpe.</span>
+    </div>
+
+    <h3>Cómo ver qué hay en el buffer pool</h3>
+
+    <p>Hay una extensión llamada <code>pg_buffercache</code> que te deja inspeccionar exactamente qué páginas tiene cargadas Postgres en su buffer pool ahora mismo:</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">psql</span></div>
+        <div class="code-body"><span class="k">  SELECT</span> c.relname, count(*) <span class="k">AS</span> buffers,
+         pg_size_pretty(count(*) * <span class="g">8192</span>) <span class="k">AS</span> size
+<span class="k">    FROM</span> pg_buffercache b
+<span class="k">    JOIN</span> pg_class c <span class="k">ON</span> b.relfilenode = c.relfilenode
+<span class="k">GROUP BY</span> c.relname
+<span class="k">ORDER BY</span> <span class="g">2</span> <span class="k">DESC</span>
+<span class="k">   LIMIT</span> <span class="g">10</span>;</div>
+    </div>
+
+    <p>Te muestra qué tablas e índices están ocupando más páginas de 8 KB en el caché. Útil para detectar tablas inesperadamente grandes en RAM, índices nunca usados, etc.</p>
+</section>
+
+<section class="section" id="mvcc">
+    <span class="section-marker marker-bottleneck-4">Bottleneck #4 · MVCC</span>
+    <h2>MVCC y los <em>dead tuples</em></h2>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.1rem;color:var(--text-secondary);max-width:640px;margin-bottom:1.5rem;">"Modificar datos deja basura." Cuando hacés <code style="font-style:normal;">UPDATE</code> de una fila, Postgres no la modifica en su lugar. Crea una <strong style="color:var(--ink);font-style:normal;">nueva versión</strong> y marca la vieja como muerta. Esto permite que lecturas y escrituras no se molesten entre sí, pero deja "fantasmas" en la tabla. Si no los limpiás (con <code style="font-style:normal;">VACUUM</code>), la tabla se infla y todo se vuelve lento.</p>
+
+    <div class="mini-analogy">
+        <strong>Analogía:</strong> un restaurante donde cada vez que un cliente cambia su pedido, dejás el plato viejo sobre la mesa y traés uno nuevo. Si nunca pasa nadie a levantarlos, la mesa se llena de platos sucios.
+    </div>
+
+    <p>Esta es la sección más conceptualmente importante del módulo. Si no entendés MVCC, no entendés Postgres.</p>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">MVCC</span> — Multi-Version Concurrency Control</span>
+        <p>El mecanismo que Postgres usa para que <strong>los lectores nunca bloqueen a los escritores y viceversa</strong>. En vez de bloquear filas para asegurar consistencia, Postgres mantiene <em>múltiples versiones</em> de cada fila. Cada transacción ve la versión consistente con su momento de inicio.</p>
+        <p>Es una de las razones de fondo por las que Postgres escala bien para mezclas de read y write — las lecturas no se traban con las escrituras nunca.</p>
+    </div>
+
+    <h3>Cómo funciona</h3>
+
+    <p>Cada fila en Postgres tiene dos campos invisibles para el usuario: <code>xmin</code> y <code>xmax</code>.</p>
+
+    <ul>
+        <li><strong><code>xmin</code></strong>: el ID de la transacción que <em>creó</em> esta versión de la fila.</li>
+        <li><strong><code>xmax</code></strong>: el ID de la transacción que la <em>borró o reemplazó</em> (cero si todavía está viva).</li>
+    </ul>
+
+    <p>Cuando hacés un UPDATE, Postgres <strong>no modifica la fila existente</strong>. En vez de eso:</p>
+
+    <ol>
+        <li>Marca la fila vieja con <code>xmax = ID_de_tu_transacción</code> → ahora es una "tupla muerta".</li>
+        <li>Inserta una fila nueva con los nuevos valores y <code>xmin = ID_de_tu_transacción</code>.</li>
+        <li>Las dos versiones coexisten en disco hasta que el vacuum limpie la vieja.</li>
+    </ol>
+
+    <svg class="seq-diagram" viewBox="0 0 480 180" preserveAspectRatio="xMidYMid meet">
+        <rect class="actor-box" x="15" y="2" width="60" height="18"/>
+        <text class="actor-label" x="45" y="14" style="font-size:8px;">Txn 105</text>
+        <rect class="actor-box" x="130" y="2" width="70" height="18"/>
+        <text class="actor-label" x="165" y="14" style="font-size:8px;">Página Heap</text>
+        <rect class="actor-box" x="270" y="2" width="60" height="18"/>
+        <text class="actor-label" x="300" y="14" style="font-size:8px;">WAL</text>
+        <rect class="actor-box" x="395" y="2" width="65" height="18"/>
+        <text class="actor-label" x="427" y="14" style="font-size:8px;">Vacuum</text>
+        <line class="lifeline" x1="45" y1="20" x2="45" y2="175"/>
+        <line class="lifeline" x1="165" y1="20" x2="165" y2="175"/>
+        <line class="lifeline" x1="300" y1="20" x2="300" y2="175"/>
+        <line class="lifeline" x1="427" y1="20" x2="427" y2="175"/>
+        <line class="msg-line" x1="45" y1="36" x2="162" y2="36"/>
+        <text class="msg-label" x="58" y="32">UPDATE id=42</text>
+        <rect style="fill:var(--terracotta);opacity:0.12;rx:2;" x="120" y="42" width="90" height="28"/>
+        <text class="msg-label" x="128" y="54" style="font-size:7px;">Tupla vieja:</text>
+        <text class="msg-label-bold" x="128" y="64" style="font-size:7px;">xmax = 105 → MUERTA</text>
+        <rect style="fill:var(--sage);opacity:0.15;rx:2;" x="120" y="74" width="90" height="28"/>
+        <text class="msg-label" x="128" y="86" style="font-size:7px;">Tupla nueva:</text>
+        <text class="msg-label" x="128" y="96" style="font-size:7px;fill:var(--sage);font-weight:700;">xmin = 105 → VIVA</text>
+        <line class="msg-line" x1="165" y1="108" x2="297" y2="108"/>
+        <text class="msg-label" x="195" y="104">WAL: registro UPDATE</text>
+        <line class="msg-line-green" x1="165" y1="124" x2="48" y2="124"/>
+        <text class="msg-label" x="72" y="120" style="fill:var(--sage);">COMMIT → ACK</text>
+        <line style="stroke:var(--rule);stroke-width:0.6;stroke-dasharray:2 2;" x1="0" y1="140" x2="480" y2="140"/>
+        <text class="msg-label" x="5" y="138" style="font-size:6.5px;fill:var(--text-muted);">después…</text>
+        <line class="msg-line-green" x1="427" y1="154" x2="168" y2="154"/>
+        <text class="msg-label" x="230" y="150" style="fill:var(--sage);">recupera espacio de tupla muerta</text>
+        <rect class="note-box" x="340" y="160" width="135" height="14"/>
+        <text class="note-label" x="345" y="170">Si ninguna txn la necesita</text>
+    </svg>
+
+    <h3>Por qué importa</h3>
+
+    <p>Esto tiene varias consecuencias importantes que mucha gente que viene de otras bases no espera:</p>
+
+    <ul>
+        <li><strong>UPDATE no es realmente "actualizar" — es "insertar una versión nueva y marcar la vieja como muerta".</strong> Esto significa que un UPDATE genera tanto trabajo como un INSERT, no menos.</li>
+        <li><strong>Las tuplas muertas se acumulan</strong> — la tabla "engorda" en disco aunque no agregues nuevas filas, solo updateando.</li>
+        <li><strong>Las queries pueden volverse lentas</strong> — cuando escaneás la tabla, también tenés que pasar por todas las tuplas muertas (visibilidad en MVCC tiene un costo).</li>
+        <li><strong>Los índices acumulan punteros viejos</strong> — los índices apuntan a las versiones viejas de las filas hasta que el vacuum los limpie.</li>
+    </ul>
+
+    <p>El conjunto de problemas causados por la acumulación de tuplas muertas se llama <strong>bloat</strong> (hinchazón). Es uno de los problemas operacionales más comunes en Postgres en producción.</p>
+
+    <h3>Vacuum al rescate</h3>
+
+    <div class="definition">
+        <span class="term">VACUUM</span>
+        <p>Proceso de Postgres que recorre las tablas marcando como reutilizable el espacio de las tuplas muertas. Una vez vacuum-eada, ese espacio puede ser usado por nuevos INSERTs o UPDATEs.</p>
+        <p>Importante: <code>VACUUM</code> no devuelve el espacio al sistema operativo (la tabla no se achica en disco). Solo lo marca como reutilizable internamente. Para devolver espacio existe <code>VACUUM FULL</code>, pero requiere lock exclusivo y básicamente reescribe la tabla — no se usa en producción casi nunca.</p>
+    </div>
+
+    <p>Postgres tiene un proceso llamado <strong>autovacuum</strong> que corre vacuum automáticamente cuando detecta que una tabla acumuló suficientes tuplas muertas. Pero los defaults son conservadores y en workloads de mucha escritura, autovacuum puede quedarse atrás.</p>
+
+    <h3>El problema de los defaults</h3>
+
+    <ul>
+        <li>Autovacuum dispara cuando una tabla tiene <code>20% + 50</code> tuplas muertas (default).</li>
+        <li>Si tenés 10 millones de filas, espera a tener 2 millones muertas para empezar.</li>
+        <li>Mientras tanto, las queries son cada vez más lentas.</li>
+        <li>Cuando finalmente dispara, compite con tu workload por I/O.</li>
+    </ul>
+
+    <p>En tablas con mucho UPDATE, normalmente conviene tunear:</p>
+
+    <ul>
+        <li><code>autovacuum_vacuum_scale_factor</code> más bajo (ej: 0.05 en vez de 0.2).</li>
+        <li><code>autovacuum_vacuum_cost_delay</code> más bajo para que vacuum corra más rápido.</li>
+        <li>Considerar <code>HOT updates</code>: si el UPDATE no modifica columnas indexadas y hay espacio en la página, Postgres puede hacer un "Heap-Only Tuple update" que es más eficiente y no genera tuplas viejas en los índices.</li>
+    </ul>
+
+    <h3>Cómo verlo</h3>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">psql — antes y después</span></div>
+        <div class="code-body"><span class="k">SELECT</span> n_live_tup, n_dead_tup,
+       pg_size_pretty(pg_total_relation_size(<span class="s">'orders'</span>))
+  <span class="k">FROM</span> pg_stat_user_tables
+ <span class="k">WHERE</span> relname = <span class="s">'orders'</span>;
+
+<span class="c">-- Después:</span>
+<span class="k">VACUUM VERBOSE</span> orders;</div>
+    </div>
+
+    <p>La columna <code>n_dead_tup</code> es la que vale: si ese número crece sin parar, autovacuum se está quedando atrás. Es señal de que necesitás tunear o de que tu workload de escritura es más agresivo de lo que los defaults asumen.</p>
+</section>
+
+<div class="big-quote">
+    <div class="label">Síntesis</div>
+    <h3>Poniendo todo <em>junto</em></h3>
+    <p>Conexiones. WAL. Buffers. MVCC. Locks.<br>Un solo benchmark para verlo todo.</p>
+</div>
+
+<section class="section" id="instrument">
+    <span class="section-marker marker-synthesis">Cheat sheet</span>
+    <h2>Instrumentar <em>todo</em></h2>
+
+    <p>Si te llevás una sola cosa de esta clase, que sea esto: <strong>medí, no adivinés</strong>. Postgres expone una cantidad obscena de información operacional. Estos son los lugares donde mirar.</p>
+
+    <h3>Del lado de Postgres</h3>
+
+    <ul>
+        <li><code>pg_stat_activity</code> — qué hace cada conexión ahora mismo. Estados, queries, waits, tiempos.</li>
+        <li><code>pg_stat_statements</code> — todas las queries históricas con sus métricas: cuántas veces se ejecutaron, tiempo medio, tiempo máximo, etc. Indispensable.</li>
+        <li><code>pg_stat_bgwriter</code> — actividad del background writer, presión de checkpoints.</li>
+        <li><code>pg_stat_user_tables</code> — por tabla: tuplas vivas, muertas, último vacuum, último analyze.</li>
+        <li><code>pg_buffercache</code> — qué páginas están en el buffer pool.</li>
+        <li><code>pg_locks</code> — qué locks están activos y quién los espera.</li>
+    </ul>
+
+    <h3>Del lado del sistema operativo</h3>
+
+    <ul>
+        <li><code>iostat -x 1</code> — utilización del disco, latencia de I/O, cola de operaciones.</li>
+        <li><code>vmstat 1</code> — context switches, uso de CPU (sistema vs usuario), swap activity.</li>
+        <li><code>htop</code> o <code>ps aux</code> — vista por proceso, RSS, CPU por backend.</li>
+        <li><code>dmesg</code> — buscar evidencia de OOM kills u otros errores del kernel.</li>
+        <li><code>iotop</code> — qué proceso está haciendo I/O ahora.</li>
+    </ul>
+
+    <div class="callout callout-win">
+        <span class="callout-icon">✓</span>
+        <span class="callout-text">Todas las queries útiles están en <code>instrument.sql</code>. Tené una pestaña de <code>psql</code> abierta con eso durante todos los demos.</span>
+    </div>
+
+    <h3>El método</h3>
+
+    <p>Cuando algo está lento, no toques configs al azar. Seguí este orden:</p>
+
+    <ol>
+        <li><strong>Identificá el síntoma:</strong> ¿latencia alta? ¿throughput bajo? ¿picos? ¿degradación gradual?</li>
+        <li><strong>Mirá qué está esperando el sistema:</strong> <code>pg_stat_activity</code> con <code>wait_event_type</code>. Si todos esperan locks, es contención. Si todos esperan I/O, es disco. Si nadie espera nada y el TPS está bajo, es CPU o red.</li>
+        <li><strong>Correlacioná con métricas del sistema:</strong> CPU, I/O, memoria, network.</li>
+        <li><strong>Hipótesis:</strong> formulá qué creés que pasa.</li>
+        <li><strong>Test:</strong> hacé un cambio mínimo y medí.</li>
+        <li><strong>Iterá.</strong></li>
+    </ol>
+</section>
+
+<section class="section" id="full-picture">
+    <span class="section-marker marker-demo">Demo · run_all.py</span>
+    <h2>La foto <em>completa</em></h2>
+
+    <p>Acá está, en una sola tabla, todo el viaje de la clase:</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Escenario</th>
+                <th style="text-align:right;">TPS</th>
+                <th style="text-align:right;">vs Naive</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Naive (1 conn, sync)</td><td class="num">3,472</td><td class="mult">1.0×</td></tr>
+            <tr><td>Async (10 conns)</td><td class="num">10,334</td><td class="mult">3.0×</td></tr>
+            <tr><td>Async (50 conns)</td><td class="num">14,293</td><td class="mult">4.1×</td></tr>
+            <tr><td>Async (50, sync=off)</td><td class="num">17,933</td><td class="mult">5.2×</td></tr>
+            <tr><td>COPY (batch=1000)</td><td class="num">177,613</td><td class="mult">51.2×</td></tr>
+            <tr><td>COPY (4 paralelo)</td><td class="num">356,964</td><td class="mult">102.8×</td></tr>
+            <tr><td>Hot row (50 conns)</td><td class="num">4,566</td><td class="mult">1.3×</td></tr>
+        </tbody>
+    </table>
+
+    <p>Mirando esta tabla, hay varias lecciones grabadas en piedra:</p>
+
+    <ul>
+        <li><strong>Naive a COPY paralelo: 100×.</strong> Sin tocar hardware. Solo cambiando cómo hablás con la base.</li>
+        <li><strong>Sync off da 5,2× pero a costa de durabilidad.</strong> COPY da 51× sin trade-offs.</li>
+        <li><strong>Hot row con 50 conexiones es peor que naive con concurrencia normal.</strong> La contención mata.</li>
+        <li><strong>El paralelismo escala sublinealmente</strong>: 4 workers no dan 4× sobre el mejor caso single-thread.</li>
+    </ul>
+</section>
+
+<section class="section" id="cierre">
+    <span class="section-marker marker-synthesis">Cierre</span>
+    <h2>¿Por qué <em>murió?</em></h2>
+
+    <p>Volvamos al principio. Empezamos esta clase matando a Postgres con 500 conexiones. Ahora podés contestar por qué pasó — y más importante, qué hacer al respecto.</p>
+
+    <ul>
+        <li><strong>Las conexiones son caras.</strong> Cada una es un proceso del SO con memoria privada. No las trates como si fueran gratis.</li>
+        <li><strong>La configuración importa.</strong> <code>max_connections</code>, <code>work_mem</code>, <code>shared_buffers</code>, <code>synchronous_commit</code>: interactúan entre sí. Cambiar uno sin pensar en los otros es cómo te estallan las cosas.</li>
+        <li><strong>El bottleneck rara vez es lo que pensás.</strong> Medí.</li>
+        <li><strong>Postgres es lo suficientemente rápido</strong> — si entendés las restricciones.</li>
+    </ul>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text">De 2k a más de 100k TPS en el mismo hardware. Lo único que cambió fue <strong>cómo</strong> le hablamos a la base. El conocimiento de cómo funciona internamente vale más que cualquier tuning ciego.</span>
+    </div>
+
+    <div class="hr-editorial"><span>próxima lección</span></div>
+
+    <h3>¿Y si necesitás 10× tu máximo observado?</h3>
+
+    <p>La pregunta natural es: ya exprimí un nodo, ahora ¿cómo escalo? La respuesta intuitiva es "agregá más nodos". Y la respuesta correcta es "depende — agregar nodos resuelve algunos problemas pero no otros".</p>
+
+    <p>La próxima lección va a tratar sobre distribuir el OLTP: CockroachDB, consenso Raft, el costo real de la coordinación entre nodos.</p>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text"><strong>Spoiler:</strong> distribuir <em>no</em> te da 10× de TPS. Te da tolerancia a fallos y escala horizontal — al costo de mayor latencia. Vas a medir exactamente cuánto.</span>
+    </div>
+</section>
+
+<section class="section" id="anexo">
+    <span class="section-marker marker-annex">Anexo</span>
+    <h2>Setup del <em>entorno</em></h2>
+
+    <p>Para reproducir todos los demos, necesitás:</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">shell</span></div>
+        <div class="code-body"><span class="c"># 1. Iniciá Colima con recursos suficientes</span>
+<span class="v">$</span> colima start --cpu <span class="g">4</span> --memory <span class="g">8</span> --disk <span class="g">20</span>
+
+<span class="c"># 2. Levantá el contenedor de Postgres restringido</span>
+<span class="v">$</span> cd src-lesson1
+<span class="v">$</span> docker compose up -d
+
+<span class="c"># 3. Verificá que esté sano</span>
+<span class="v">$</span> docker compose ps   <span class="c"># State: healthy</span>
+
+<span class="c"># 4. Conectate</span>
+<span class="v">$</span> psql postgresql://bench:bench@localhost:5432/bench
+
+<span class="c"># 5. Instalá las dependencias de Python</span>
+<span class="v">$</span> uv sync</div>
+    </div>
+
+    <div class="two-col">
+        <div class="col-card win">
+            <h4>Restricciones del contenedor</h4>
+            <ul>
+                <li>2 CPUs, 4 GB RAM</li>
+                <li><code>max_connections = 600</code></li>
+                <li><code>shared_buffers = 256MB</code></li>
+            </ul>
+        </div>
+        <div class="col-card lose">
+            <h4>Extensiones precargadas</h4>
+            <ul>
+                <li><code>pg_stat_statements</code></li>
+                <li><code>pg_buffercache</code></li>
+                <li><code>wal_level = logical</code> (para Lección 5)</li>
+            </ul>
+        </div>
+    </div>
+
+    <p>Las restricciones del contenedor son intencionales: queremos <em>encontrar</em> los bottlenecks, no esconderlos detrás de hardware sobrado.</p>
+</section>
+
+<section class="section">
+    <span class="section-marker marker-annex">Anexo</span>
+    <h2><code style="font-family:var(--font-mono);">work_mem</code>: cuando se <em>derrama</em> al disco</h2>
+
+    <p>Este parámetro merece su propia sección porque es responsable de muchos accidentes en producción.</p>
+
+    <div class="definition">
+        <span class="term">work_mem</span>
+        <p>Cantidad de memoria que cada operación de sort, hash o join puede usar como máximo antes de empezar a usar disco temporal. Se aplica <strong>por operación, por backend</strong> — no por conexión, ni global.</p>
+        <p>Default: 4 MB. En workloads analíticos suele subirse a 32 MB o más. Pero ojo con la trampa.</p>
+    </div>
+
+    <h3>Cómo funciona</h3>
+
+    <p>Cuando Postgres ejecuta un <code>ORDER BY</code>, un <code>GROUP BY</code> o un hash join, necesita memoria de trabajo. Si la operación cabe en <code>work_mem</code>, todo en RAM, rapidísimo (quicksort en memoria). Si no cabe, <strong>se derrama al disco</strong> en archivos temporales (external merge sort), que es órdenes de magnitud más lento.</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">demo_work_mem.py</span></div>
+        <div class="code-body"><span class="c"># 64kB work_mem → external merge sort (disco)</span>
+<span class="k">SET</span> work_mem = <span class="s">'64kB'</span>;
+<span class="k">EXPLAIN ANALYZE</span> <span class="k">SELECT</span> * <span class="k">FROM</span> orders <span class="k">ORDER BY</span> amount <span class="k">DESC</span>;
+<span class="c">-- Sort Method: external merge  Disk: 4096kB</span>
+
+<span class="c"># 256MB work_mem → quicksort en memoria</span>
+<span class="k">SET</span> work_mem = <span class="s">'256MB'</span>;
+<span class="k">EXPLAIN ANALYZE</span> <span class="k">SELECT</span> * <span class="k">FROM</span> orders <span class="k">ORDER BY</span> amount <span class="k">DESC</span>;
+<span class="c">-- Sort Method: quicksort  Memory: 12800kB</span></div>
+    </div>
+
+    <h3>La trampa</h3>
+
+    <p>Si configurás <code>work_mem = 256MB</code> con 100 conexiones activas, y cada query hace dos operaciones que la consumen, podés terminar usando hasta:</p>
+
+    <p style="text-align:center;font-family:var(--font-mono);font-size:1.1rem;color:var(--terracotta);font-weight:600;margin:1.5rem 0;">
+        256 MB × 100 conexiones × 2 operaciones = <strong>~51 GB</strong>
+    </p>
+
+    <p>Justo en RAM. La misma trampa de memoria que mató al contenedor al inicio de la clase — solo que más sutil porque pasa solo cuando todas las conexiones están activas con queries pesadas al mismo tiempo.</p>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">La fórmula útil para no quedarte sin RAM: <code>shared_buffers + (max_connections × work_mem × N) + maintenance_work_mem</code> debe ser bastante menor que la RAM total. <code>N</code> es el número estimado de operaciones simultáneas por conexión.</span>
+    </div>
+
+    <p>Una práctica recomendada cuando tenés un workload mixto: dejar <code>work_mem</code> chico globalmente, y subirlo solo en las sesiones que ejecutan queries pesadas:</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">SQL</span></div>
+        <div class="code-body"><span class="c">-- Solo para esta sesión, no afecta a las demás</span>
+<span class="k">SET</span> work_mem = <span class="s">'128MB'</span>;
+<span class="k">SELECT</span> ... <span class="c">-- query analítica pesada</span>
+<span class="k">RESET</span> work_mem;</div>
+    </div>
+</section>
+
+<div class="hr-editorial"><span>fin de la lección 1</span></div>
+
+<section class="section" style="text-align:center; padding: 2rem 0;">
+    <p class="lead" style="margin: 0 auto;">Postgres no es mágico. Es procesos, memoria, disco, locks y un puñado de leyes físicas. Una vez que las ves, todo deja de ser misterioso.</p>
+</section>
+
+</body>
+</html>

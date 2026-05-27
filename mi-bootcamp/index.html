@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bootcamp de Ingeniería de Datos — Procesamiento en Tiempo Real</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;0,9..144,900;1,9..144,400;1,9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --cream: #f5f2eb;
+            --cream-dark: #ebe7dc;
+            --charcoal: #1a1a1a;
+            --ink: #2c2c2c;
+            --text-secondary: #6b6560;
+            --text-muted: #9e9890;
+            --warm: #c65d2a;
+            --warm-dim: rgba(198, 93, 42, 0.1);
+            --terracotta: #c4553d;
+            --terracotta-dim: rgba(196, 85, 61, 0.08);
+            --gold: #b8941f;
+            --gold-dim: rgba(184, 148, 31, 0.1);
+            --sage: #5a7a5e;
+            --sage-dim: rgba(90, 122, 94, 0.1);
+            --dusty-blue: #5b7e9e;
+            --dusty-blue-dim: rgba(91, 126, 158, 0.1);
+            --plum: #7a5480;
+            --plum-dim: rgba(122, 84, 128, 0.1);
+            --rule: rgba(0, 0, 0, 0.08);
+            --font-display: 'Fraunces', serif;
+            --font-body: 'Work Sans', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            background: var(--cream);
+            color: var(--charcoal);
+            font-family: var(--font-body);
+            line-height: 1.7;
+            scroll-behavior: smooth;
+        }
+        body {
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: clamp(2rem, 5vw, 4rem) clamp(1.2rem, 4vw, 3rem) 6rem;
+            font-size: 17px;
+        }
+
+        /* HEADER */
+        .doc-header {
+            border-bottom: 2px solid var(--charcoal);
+            padding-bottom: 2.5rem;
+            margin-bottom: 3.5rem;
+        }
+        .doc-eyebrow {
+            font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.18em; color: var(--warm); margin-bottom: 1.2rem;
+        }
+        .doc-title {
+            font-family: var(--font-display);
+            font-size: clamp(2.4rem, 6vw, 4rem);
+            font-weight: 900; line-height: 1; letter-spacing: -0.02em;
+            margin-bottom: 1rem;
+        }
+        .doc-title em { font-weight: 400; font-style: italic; color: var(--warm); }
+        .doc-subtitle {
+            font-family: var(--font-display); font-size: 1.2rem;
+            font-style: italic; color: var(--text-secondary);
+            font-weight: 400; max-width: 640px;
+        }
+
+        /* INTRO */
+        .intro {
+            margin-bottom: 4rem;
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 2.5rem;
+        }
+        @media (max-width: 800px) { .intro { grid-template-columns: 1fr; gap: 1.5rem; } }
+        .intro p { color: var(--ink); font-size: 1rem; }
+        .intro p strong { color: var(--charcoal); }
+        .pipeline-diagram {
+            background: var(--cream-dark);
+            border-radius: 8px;
+            padding: 1.4rem 1.2rem;
+            border: 1px solid var(--rule);
+            display: flex; align-items: center; justify-content: center;
+            overflow-x: auto;
+        }
+        .pipeline-diagram svg {
+            width: 100%;
+            min-width: 480px;
+            height: auto;
+            display: block;
+        }
+
+        /* BLOCKS */
+        .block {
+            margin-bottom: 4rem;
+            scroll-margin-top: 2rem;
+        }
+        .block-header {
+            display: flex; align-items: baseline; gap: 1rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--rule);
+            margin-bottom: 1.8rem;
+            flex-wrap: wrap;
+        }
+        .block-marker {
+            font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.14em;
+            padding: 0.3rem 0.7rem; border-radius: 3px;
+        }
+        .block-title {
+            font-family: var(--font-display);
+            font-size: clamp(1.5rem, 3vw, 2rem);
+            font-weight: 700; line-height: 1.15; letter-spacing: -0.01em;
+            color: var(--ink);
+        }
+        .block-weeks {
+            font-family: var(--font-mono); font-size: 0.78rem;
+            color: var(--text-muted); margin-left: auto;
+        }
+        .block-quote {
+            font-family: var(--font-display); font-style: italic;
+            font-size: 1rem; color: var(--text-secondary);
+            border-left: 3px solid;
+            padding: 0.3rem 0 0.3rem 1rem;
+            margin-bottom: 1.8rem;
+            max-width: 780px;
+        }
+
+        /* Block color variants */
+        .block-1 .block-marker { background: var(--warm-dim); color: var(--warm); }
+        .block-1 .block-quote { border-color: var(--warm); }
+        .block-2 .block-marker { background: var(--gold-dim); color: var(--gold); }
+        .block-2 .block-quote { border-color: var(--gold); }
+        .block-3 .block-marker { background: var(--sage-dim); color: var(--sage); }
+        .block-3 .block-quote { border-color: var(--sage); }
+        .block-4 .block-marker { background: var(--dusty-blue-dim); color: var(--dusty-blue); }
+        .block-4 .block-quote { border-color: var(--dusty-blue); }
+        .block-5 .block-marker { background: var(--plum-dim); color: var(--plum); }
+        .block-5 .block-quote { border-color: var(--plum); }
+        .block-6 .block-marker { background: var(--terracotta-dim); color: var(--terracotta); }
+        .block-6 .block-quote { border-color: var(--terracotta); }
+
+        /* CARDS GRID */
+        .cards {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 1.2rem;
+        }
+        @media (max-width: 800px) { .cards { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--cream-dark);
+            border-radius: 8px;
+            padding: 1.5rem 1.6rem;
+            border-top: 3px solid var(--rule);
+            display: flex; flex-direction: column;
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+            position: relative;
+        }
+        .card.available:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+        }
+        .card.pending { opacity: 0.72; }
+        .card-link {
+            position: absolute; inset: 0; z-index: 1;
+            border-radius: 8px;
+            text-indent: -9999px; font-size: 0;
+            overflow: hidden;
+        }
+        .card-link:focus-visible {
+            outline: 2px solid var(--warm); outline-offset: 2px;
+        }
+
+        .block-1 .card { border-top-color: var(--warm); }
+        .block-2 .card { border-top-color: var(--gold); }
+        .block-3 .card { border-top-color: var(--sage); }
+        .block-4 .card { border-top-color: var(--dusty-blue); }
+        .block-5 .card { border-top-color: var(--plum); }
+        .block-6 .card { border-top-color: var(--terracotta); }
+
+        .card-head {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 0.8rem;
+            font-family: var(--font-mono); font-size: 0.72rem;
+            color: var(--text-muted); letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .card-num { font-weight: 700; color: var(--ink); }
+
+        .status {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            font-family: var(--font-mono); font-size: 0.68rem;
+            text-transform: uppercase; letter-spacing: 0.1em;
+            font-weight: 700;
+        }
+        .status::before {
+            content: ''; width: 7px; height: 7px; border-radius: 50%;
+            display: inline-block;
+        }
+        .status-done { color: var(--sage); }
+        .status-done::before { background: var(--sage); }
+        .status-pending { color: var(--text-muted); }
+        .status-pending::before { background: var(--text-muted); }
+
+        .card-title {
+            font-family: var(--font-display);
+            font-size: 1.25rem; font-weight: 700;
+            line-height: 1.2; color: var(--charcoal);
+            margin-bottom: 0.7rem;
+        }
+        .card-quote {
+            font-family: var(--font-display); font-style: italic;
+            font-size: 0.95rem; color: var(--text-secondary);
+            line-height: 1.5; margin-bottom: 1.2rem;
+            flex-grow: 1;
+        }
+
+        .card-tags {
+            display: flex; flex-wrap: wrap; gap: 0.4rem;
+            margin-bottom: 1.2rem;
+        }
+        .tag {
+            font-family: var(--font-mono); font-size: 0.68rem;
+            background: var(--cream);
+            padding: 0.18rem 0.55rem; border-radius: 3px;
+            color: var(--text-secondary);
+            border: 1px solid var(--rule);
+        }
+
+        .card-cta {
+            margin-top: auto;
+            padding-top: 1rem;
+            border-top: 1px solid var(--rule);
+            display: flex; justify-content: flex-end;
+        }
+        .source-link {
+            position: relative; z-index: 2;
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            font-family: var(--font-mono); font-size: 0.7rem;
+            text-transform: uppercase; letter-spacing: 0.08em;
+            color: var(--text-secondary); text-decoration: none;
+            padding: 0.32rem 0.7rem;
+            background: var(--cream);
+            border-radius: 3px;
+            border: 1px solid var(--rule);
+            transition: color 0.15s ease, border-color 0.15s ease;
+        }
+        .source-link:hover {
+            color: var(--dusty-blue);
+            border-color: var(--dusty-blue);
+        }
+
+        /* FOOTER */
+        .footer {
+            margin-top: 5rem; padding-top: 2.5rem;
+            border-top: 2px solid var(--charcoal);
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+        @media (max-width: 700px) { .footer { grid-template-columns: 1fr; } }
+        .footer h4 {
+            font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.14em; color: var(--text-secondary);
+            margin-bottom: 0.8rem;
+        }
+        .footer p { font-size: 0.92rem; color: var(--ink); margin-bottom: 0.4rem; }
+        .footer a { color: var(--dusty-blue); text-decoration: underline; text-underline-offset: 2px; }
+        .footer code {
+            font-family: var(--font-mono); font-size: 0.85em;
+            background: var(--cream-dark); padding: 0.1em 0.4em;
+            border-radius: 3px; color: var(--terracotta);
+        }
+    </style>
+</head>
+<body>
+
+<header class="doc-header">
+    <div class="doc-eyebrow">Procesamiento de Datos en Tiempo Real</div>
+    <h1 class="doc-title">Bootcamp de <em>Ingeniería de Datos</em></h1>
+    <p class="doc-subtitle">Doce clases para llegar de un solo nodo OLTP a un pipeline de streaming completo en producción — y entender por qué cada pieza está ahí.</p>
+</header>
+
+<section class="intro">
+    <div>
+        <p>Este índice agrupa las 12 clases en seis bloques. Cada clase del profesor se va enriqueciendo con material propio: definiciones, analogías, ejemplos, y notas para reforzar los conceptos.</p>
+        <p style="margin-top:1rem;"><strong>Cómo leer este índice:</strong> el punto verde indica que la clase ya está enriquecida y se puede ver. El punto gris significa que todavía no llegamos a esa clase.</p>
+    </div>
+    <div class="pipeline-diagram">
+        <svg viewBox="0 0 720 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pipeline del curso: Postgres a CDC a Kafka a Spark o Flink a ClickHouse a FastAPI, con Grafana para monitoreo">
+            <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#1a1a1a"/>
+                </marker>
+                <marker id="arrow-gold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0 0 L10 5 L0 10 z" fill="#b8941f"/>
+                </marker>
+            </defs>
+
+            <!-- Connector arrows (horizontal flow) -->
+            <g stroke="#1a1a1a" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+                <line x1="103" y1="55" x2="123" y2="55"/>
+                <line x1="187" y1="55" x2="207" y2="55"/>
+                <line x1="283" y1="55" x2="303" y2="55"/>
+                <line x1="407" y1="55" x2="427" y2="55"/>
+                <line x1="535" y1="55" x2="555" y2="55"/>
+            </g>
+
+            <!-- Branch down to Grafana -->
+            <path d="M 479 78 L 479 138" stroke="#b8941f" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#arrow-gold)"/>
+
+            <!-- Component boxes -->
+            <g font-family="Work Sans, sans-serif" font-weight="600">
+                <!-- Postgres -->
+                <rect x="15" y="35" width="88" height="40" rx="6" fill="rgba(198, 93, 42, 0.12)" stroke="#c65d2a" stroke-width="1.5"/>
+                <text x="59" y="60" text-anchor="middle" font-size="13" fill="#1a1a1a">Postgres</text>
+
+                <!-- CDC -->
+                <rect x="123" y="35" width="64" height="40" rx="6" fill="#f5f2eb" stroke="#1a1a1a" stroke-width="1.4"/>
+                <text x="155" y="60" text-anchor="middle" font-size="13" fill="#1a1a1a">CDC</text>
+
+                <!-- Kafka -->
+                <rect x="207" y="35" width="76" height="40" rx="6" fill="rgba(90, 122, 94, 0.12)" stroke="#5a7a5e" stroke-width="1.5"/>
+                <text x="245" y="60" text-anchor="middle" font-size="13" fill="#1a1a1a">Kafka</text>
+
+                <!-- Spark / Flink -->
+                <rect x="303" y="35" width="104" height="40" rx="6" fill="rgba(91, 126, 158, 0.12)" stroke="#5b7e9e" stroke-width="1.5"/>
+                <text x="355" y="60" text-anchor="middle" font-size="13" fill="#1a1a1a">Spark / Flink</text>
+
+                <!-- ClickHouse -->
+                <rect x="427" y="35" width="104" height="40" rx="6" fill="rgba(184, 148, 31, 0.12)" stroke="#b8941f" stroke-width="1.5"/>
+                <text x="479" y="60" text-anchor="middle" font-size="13" fill="#1a1a1a">ClickHouse</text>
+
+                <!-- FastAPI -->
+                <rect x="555" y="35" width="92" height="40" rx="6" fill="rgba(122, 84, 128, 0.12)" stroke="#7a5480" stroke-width="1.5"/>
+                <text x="601" y="60" text-anchor="middle" font-size="13" fill="#1a1a1a">FastAPI</text>
+
+                <!-- Grafana -->
+                <rect x="421" y="138" width="116" height="40" rx="6" fill="rgba(184, 148, 31, 0.12)" stroke="#b8941f" stroke-width="1.4" stroke-dasharray="4 3"/>
+                <text x="479" y="163" text-anchor="middle" font-size="13" fill="#1a1a1a">Grafana</text>
+            </g>
+
+            <!-- Category labels -->
+            <g font-family="JetBrains Mono, monospace" font-size="10.5" fill="#6b6560" text-anchor="middle">
+                <text x="59" y="96">OLTP</text>
+                <text x="245" y="96">streaming</text>
+                <text x="479" y="96">OLAP</text>
+                <text x="601" y="96">API</text>
+                <text x="479" y="200">monitoreo</text>
+            </g>
+        </svg>
+    </div>
+</section>
+
+<!-- ============== BLOQUE 1 ============== -->
+<section class="block block-1" id="bloque-1">
+    <div class="block-header">
+        <span class="block-marker">Bloque 1</span>
+        <h2 class="block-title">Los límites de una Base de Datos Transaccional</h2>
+        <span class="block-weeks">Semanas 1–2</span>
+    </div>
+    <p class="block-quote">Antes de distribuir, escalar o complicar, hay que saber exactamente cuánto aguanta un solo nodo y qué se paga por agregar más.</p>
+
+    <div class="cards">
+        <div class="card available">
+            <a class="card-link" href="clases/clase-01.html" aria-label="Ver Clase 01: ¿Cuánto aguanta un solo nodo OLTP?">Ver clase 01</a>
+            <div class="card-head">
+                <span class="card-num">Clase 01</span>
+                <span class="status status-done">Enriquecida</span>
+            </div>
+            <h3 class="card-title">¿Cuánto aguanta un solo nodo OLTP?</h3>
+            <p class="card-quote">Sabrás exactamente cuántas transacciones por segundo aguanta tu hardware, y por qué.</p>
+            <div class="card-tags">
+                <span class="tag">PostgreSQL</span>
+                <span class="tag">WAL · MVCC</span>
+                <span class="tag">asyncpg</span>
+                <span class="tag">benchmark</span>
+            </div>
+            <div class="card-cta">
+                <a class="source-link" href="../real-time-data-processing-class/slides/lesson-01-esp.html">fuente del profesor →</a>
+            </div>
+        </div>
+
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 02</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Qué pasa cuando distribuyes OLTP</h3>
+            <p class="card-quote">Más nodos no significa más rendimiento. Significa más garantías, a un costo que debes medir.</p>
+            <div class="card-tags">
+                <span class="tag">CAP</span>
+                <span class="tag">Raft</span>
+                <span class="tag">CockroachDB</span>
+                <span class="tag">2PC</span>
+            </div>
+            <div class="card-cta">
+                <a class="source-link" href="../real-time-data-processing-class/slides/lesson-02.html">fuente del profesor →</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============== BLOQUE 2 ============== -->
+<section class="block block-2" id="bloque-2">
+    <div class="block-header">
+        <span class="block-marker">Bloque 2</span>
+        <h2 class="block-title">El transporte de datos: de transaccional a analítico</h2>
+        <span class="block-weeks">Semanas 3–4</span>
+    </div>
+    <p class="block-quote">OLTP y OLAP optimizan para patrones de acceso opuestos. Eso significa que los datos tienen que moverse de uno al otro, y eso es más difícil de lo que parece.</p>
+
+    <div class="cards">
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 03</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Por qué OLAP es un problema fundamentalmente diferente</h3>
+            <p class="card-quote">El mismo query, los mismos datos, el mismo hardware, 67× más rápido. La diferencia no es magia, es layout de datos.</p>
+            <div class="card-tags">
+                <span class="tag">column stores</span>
+                <span class="tag">vectorized</span>
+                <span class="tag">DuckDB</span>
+                <span class="tag">zone maps</span>
+            </div>
+        </div>
+
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 04</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">ETL clásico y por qué "solo mueve los datos" es difícil</h3>
+            <p class="card-quote">SELECT de un lado, INSERT del otro. Hasta que falla a mitad de camino y tenés que decidir si los datos están duplicados o incompletos.</p>
+            <div class="card-tags">
+                <span class="tag">ETL · ELT</span>
+                <span class="tag">idempotencia</span>
+                <span class="tag">SCD</span>
+                <span class="tag">Airflow</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============== BLOQUE 3 ============== -->
+<section class="block block-3" id="bloque-3">
+    <div class="block-header">
+        <span class="block-marker">Bloque 3</span>
+        <h2 class="block-title">De batch a streaming</h2>
+        <span class="block-weeks">Semanas 5–6</span>
+    </div>
+    <p class="block-quote">En batch preguntás "¿qué cambió?" cada tanto. Con CDC y Kafka, decidís "qué cambió" en el momento que sucede. Ese cambio de paradigma es el puente al tiempo real.</p>
+
+    <div class="cards">
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 05</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">CDC, el puente entre OLTP y todo lo demás</h3>
+            <p class="card-quote">En batch preguntás "¿qué cambió?". Con CDC, dejás de preguntar — los cambios llegan solos.</p>
+            <div class="card-tags">
+                <span class="tag">WAL decoding</span>
+                <span class="tag">outbox</span>
+                <span class="tag">Debezium</span>
+                <span class="tag">pgoutput</span>
+            </div>
+        </div>
+
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 06</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Fundamentos de event streaming con Kafka</h3>
+            <p class="card-quote">Kafka no es una cola de mensajes. Es un commit log distribuido, y esa diferencia cambia cómo diseñás todo lo que viene después.</p>
+            <div class="card-tags">
+                <span class="tag">log-structured</span>
+                <span class="tag">consumer groups</span>
+                <span class="tag">exactly-once</span>
+                <span class="tag">ISR</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============== BLOQUE 4 ============== -->
+<section class="block block-4" id="bloque-4">
+    <div class="block-header">
+        <span class="block-marker">Bloque 4</span>
+        <h2 class="block-title">Fundamentos del Stream Processing</h2>
+        <span class="block-weeks">Semanas 7–8</span>
+    </div>
+    <p class="block-quote">Los datos ya fluyen. Ahora hay que procesarlos, agregar, enriquecer, deduplicar — sin perder eventos y sin duplicarlos.</p>
+
+    <div class="cards">
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 07</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Stream Processing I: transformaciones y windowing</h3>
+            <p class="card-quote">Los datos fluyen por Kafka. Ahora hay que hacer algo útil con ellos, sin pausar el flujo.</p>
+            <div class="card-tags">
+                <span class="tag">tumbling · sliding</span>
+                <span class="tag">event time</span>
+                <span class="tag">watermarks</span>
+                <span class="tag">PySpark</span>
+            </div>
+        </div>
+
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 08</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Stream Processing II: estado y exactly-once</h3>
+            <p class="card-quote">La clase más difícil del curso. El procesador tiene memoria, y esa memoria tiene que sobrevivir a fallas.</p>
+            <div class="card-tags">
+                <span class="tag">stateful</span>
+                <span class="tag">checkpointing</span>
+                <span class="tag">two generals</span>
+                <span class="tag">idempotent sinks</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============== BLOQUE 5 ============== -->
+<section class="block block-5" id="bloque-5">
+    <div class="block-header">
+        <span class="block-marker">Bloque 5</span>
+        <h2 class="block-title">Streaming en tiempo real</h2>
+        <span class="block-weeks">Semanas 9–10</span>
+    </div>
+    <p class="block-quote">Procesar es solo media historia. Ahora hay que servir los resultados con latencia baja, a clientes reales.</p>
+
+    <div class="cards">
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 09</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Micro-batch vs. true streaming: Spark vs. Flink</h3>
+            <p class="card-quote">Dos filosofías para procesar lo mismo. La elección define tu latencia mínima y tus garantías de estado.</p>
+            <div class="card-tags">
+                <span class="tag">Spark</span>
+                <span class="tag">Flink</span>
+                <span class="tag">latencia p99</span>
+                <span class="tag">backpressure</span>
+            </div>
+        </div>
+
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 10</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">OLAP en tiempo real: sirviendo resultados</h3>
+            <p class="card-quote">ClickHouse, FastAPI, Grafana. La capa que el usuario final ve, y que tiene que responder en milisegundos.</p>
+            <div class="card-tags">
+                <span class="tag">ClickHouse</span>
+                <span class="tag">FastAPI</span>
+                <span class="tag">Grafana</span>
+                <span class="tag">low-latency</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============== BLOQUE 6 ============== -->
+<section class="block block-6" id="bloque-6">
+    <div class="block-header">
+        <span class="block-marker">Bloque 6</span>
+        <h2 class="block-title">Todo junto y todo roto: los problemas de la integración</h2>
+        <span class="block-weeks">Semanas 11–12</span>
+    </div>
+    <p class="block-quote">Cada componente funciona. El pipeline completo, no. Los problemas reales viven en las costuras entre sistemas.</p>
+
+    <div class="cards">
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 11</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Pipeline end-to-end</h3>
+            <p class="card-quote">Postgres → CDC → Kafka → Spark → ClickHouse → API. Todo conectado, todo midiéndose.</p>
+            <div class="card-tags">
+                <span class="tag">integración</span>
+                <span class="tag">observability</span>
+                <span class="tag">SLOs</span>
+                <span class="tag">deploy</span>
+            </div>
+        </div>
+
+        <div class="card pending">
+            <div class="card-head">
+                <span class="card-num">Clase 12</span>
+                <span class="status status-pending">Pendiente</span>
+            </div>
+            <h3 class="card-title">Capstone: rompé todo, arreglá todo</h3>
+            <p class="card-quote">Inyectar fallas en cada capa del pipeline. Ver qué se cae, cómo se recupera, y qué garantías sobreviven.</p>
+            <div class="card-tags">
+                <span class="tag">chaos</span>
+                <span class="tag">recovery</span>
+                <span class="tag">postmortem</span>
+                <span class="tag">production</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============== FOOTER ============== -->
+<footer class="footer">
+    <div>
+        <h4>Fuentes del curso</h4>
+        <p><a href="../real-time-data-processing-class/SYLLABUS.md">Syllabus completo</a> — temario detallado de las 12 clases.</p>
+        <p><a href="../real-time-data-processing-class/README.md">README del repo</a> — instrucciones del profesor.</p>
+        <p><a href="../real-time-data-processing-class/slides/">Slides originales</a> — HTMLs del profesor antes de enriquecer.</p>
+    </div>
+    <div>
+        <h4>Actualizar material</h4>
+        <p>Cuando el profesor publique una clase nueva, desde la carpeta del repo:</p>
+        <p><code>cd real-time-data-processing-class &amp;&amp; git pull</code></p>
+        <p style="color:var(--text-muted); font-size:0.85rem; margin-top:0.8rem;">El repo del profesor queda intacto. Tu material enriquecido vive aparte en <code>mi-bootcamp/clases/</code>.</p>
+    </div>
+</footer>
+
+</body>
+</html>
