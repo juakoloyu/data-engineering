@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clase 2 — ¿Qué pasa cuando distribuyes OLTP?</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;0,9..144,900;1,9..144,400;1,9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --cream: #f5f2eb;
+            --cream-dark: #ebe7dc;
+            --charcoal: #1a1a1a;
+            --ink: #2c2c2c;
+            --text-secondary: #6b6560;
+            --text-muted: #9e9890;
+            --warm: #c65d2a;
+            --warm-dim: rgba(198, 93, 42, 0.1);
+            --terracotta: #c4553d;
+            --terracotta-dim: rgba(196, 85, 61, 0.08);
+            --gold: #b8941f;
+            --gold-dim: rgba(184, 148, 31, 0.1);
+            --sage: #5a7a5e;
+            --sage-dim: rgba(90, 122, 94, 0.1);
+            --dusty-blue: #5b7e9e;
+            --dusty-blue-dim: rgba(91, 126, 158, 0.1);
+            --plum: #7a5480;
+            --plum-dim: rgba(122, 84, 128, 0.1);
+            --rule: rgba(0, 0, 0, 0.08);
+            --font-display: 'Fraunces', serif;
+            --font-body: 'Work Sans', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            background: var(--cream);
+            color: var(--charcoal);
+            font-family: var(--font-body);
+            line-height: 1.7;
+            scroll-behavior: smooth;
+        }
+        body {
+            max-width: 880px;
+            margin: 0 auto;
+            padding: clamp(2rem, 5vw, 4rem) clamp(1.2rem, 4vw, 3rem) 6rem;
+            font-size: 17px;
+        }
+        .doc-header {
+            border-bottom: 2px solid var(--charcoal);
+            padding-bottom: 2.5rem;
+            margin-bottom: 3.5rem;
+        }
+        .doc-eyebrow {
+            font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.18em; color: var(--warm); margin-bottom: 1.2rem;
+        }
+        .doc-title {
+            font-family: var(--font-display);
+            font-size: clamp(2.4rem, 6vw, 4rem);
+            font-weight: 900; line-height: 1; letter-spacing: -0.02em;
+            margin-bottom: 1rem;
+        }
+        .doc-title em { font-weight: 400; font-style: italic; color: var(--warm); }
+        .doc-subtitle {
+            font-family: var(--font-display); font-size: 1.2rem;
+            font-style: italic; color: var(--text-secondary);
+            font-weight: 400; max-width: 600px;
+        }
+        .back-link {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            color: var(--dusty-blue);
+            text-decoration: none;
+            margin-bottom: 2rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 3px;
+            transition: background 0.2s;
+        }
+        .back-link:hover { background: var(--dusty-blue-dim); }
+        .section { margin-bottom: 4rem; padding-top: 1rem; scroll-margin-top: 2rem; }
+        .section-marker {
+            display: inline-block; font-size: 0.72rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.14em;
+            padding: 0.3rem 0.7rem; border-radius: 3px; margin-bottom: 1.2rem;
+        }
+        .marker-investigation { background: var(--dusty-blue-dim); color: var(--dusty-blue); }
+        .marker-bottleneck { background: var(--gold-dim); color: var(--gold); }
+        .marker-bottleneck-2 { background: var(--terracotta-dim); color: var(--terracotta); }
+        .marker-bottleneck-3 { background: var(--plum-dim); color: var(--plum); }
+        .marker-bottleneck-4 { background: var(--sage-dim); color: var(--sage); }
+        .marker-theory { background: var(--warm-dim); color: var(--warm); }
+        .marker-demo { background: var(--charcoal); color: var(--cream); }
+        .marker-synthesis { background: var(--warm-dim); color: var(--warm); }
+        .marker-annex { background: var(--dusty-blue-dim); color: var(--dusty-blue); }
+        .marker-friction { background: var(--terracotta-dim); color: var(--terracotta); }
+        h2 {
+            font-family: var(--font-display);
+            font-size: clamp(1.8rem, 3.8vw, 2.6rem);
+            font-weight: 700; line-height: 1.1;
+            margin-bottom: 1rem; letter-spacing: -0.01em;
+        }
+        h2 em { font-weight: 400; font-style: italic; color: var(--warm); }
+        h3 {
+            font-family: var(--font-display); font-size: 1.4rem;
+            font-weight: 700; margin-top: 2.2rem; margin-bottom: 0.8rem; color: var(--ink);
+        }
+        h4 {
+            font-size: 0.85rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.1em; color: var(--text-secondary);
+            margin-top: 1.5rem; margin-bottom: 0.6rem;
+        }
+        p { margin-bottom: 1.2rem; color: var(--ink); }
+        p.lead {
+            font-size: 1.15rem; color: var(--text-secondary);
+            font-family: var(--font-display); font-style: italic;
+            line-height: 1.5; max-width: 640px; margin-bottom: 1.8rem;
+        }
+        strong { font-weight: 700; color: var(--charcoal); }
+        em { font-style: italic; }
+        ul, ol { margin-bottom: 1.4rem; padding-left: 1.4rem; }
+        li { margin-bottom: 0.5rem; color: var(--ink); }
+        li::marker { color: var(--warm); }
+        a { color: var(--dusty-blue); text-decoration: underline; text-underline-offset: 2px; }
+        code {
+            font-family: var(--font-mono); font-size: 0.88em;
+            background: var(--cream-dark); padding: 0.1em 0.4em;
+            border-radius: 3px; color: var(--terracotta);
+        }
+        .definition {
+            background: var(--cream-dark); border-left: 4px solid var(--gold);
+            padding: 1rem 1.3rem; margin: 1.5rem 0; border-radius: 0 4px 4px 0;
+        }
+        .definition .term {
+            font-family: var(--font-mono); font-size: 0.95rem;
+            font-weight: 700; color: var(--charcoal);
+            margin-bottom: 0.3rem; display: block;
+        }
+        .definition .term-acronym { color: var(--gold); font-weight: 700; }
+        .definition p { margin-bottom: 0.5rem; font-size: 0.95rem; color: var(--text-secondary); }
+        .definition p:last-child { margin-bottom: 0; }
+        .definition p strong { color: var(--ink); }
+        .callout {
+            display: flex; align-items: flex-start; gap: 0.8rem;
+            padding: 1rem 1.2rem; border-radius: 4px;
+            border-left: 3px solid; margin: 1.5rem 0;
+        }
+        .callout-insight { background: var(--dusty-blue-dim); border-color: var(--dusty-blue); }
+        .callout-friction { background: rgba(196, 85, 61, 0.07); border-color: var(--terracotta); }
+        .callout-win { background: var(--sage-dim); border-color: var(--sage); }
+        .callout-icon { flex-shrink: 0; font-size: 1.1rem; line-height: 1.4; }
+        .callout-text { font-size: 0.95rem; color: var(--ink); line-height: 1.55; }
+        .callout-text strong { color: var(--charcoal); }
+        .analogy {
+            background: linear-gradient(to right, rgba(184, 148, 31, 0.08), transparent);
+            border-left: 3px solid var(--gold);
+            padding: 1.2rem 1.4rem; margin: 1.8rem 0;
+            border-radius: 0 4px 4px 0;
+        }
+        .analogy-label {
+            font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.14em; color: var(--gold); margin-bottom: 0.6rem;
+        }
+        .analogy p {
+            font-family: var(--font-display); font-size: 1.05rem;
+            font-style: italic; color: var(--ink);
+            margin-bottom: 0.5rem; line-height: 1.55;
+        }
+        .analogy p:last-child { margin-bottom: 0; }
+        .code-block {
+            background: var(--charcoal); border-radius: 6px;
+            overflow: hidden; margin: 1.5rem 0;
+        }
+        .code-header {
+            display: flex; align-items: center;
+            padding: 0.5rem 0.9rem;
+            background: rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .code-label {
+            font-family: var(--font-mono); font-size: 0.72rem;
+            color: rgba(255, 255, 255, 0.4); margin-left: auto;
+        }
+        .code-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+        .code-dot:nth-child(1) { background: #e06c60; }
+        .code-dot:nth-child(2) { background: #e5bf56; }
+        .code-dot:nth-child(3) { background: #69c064; }
+        .code-body {
+            padding: 1rem 1.3rem; font-family: var(--font-mono);
+            font-size: 0.85rem; color: #d4d4d4;
+            line-height: 1.7; white-space: pre; overflow-x: auto;
+        }
+        .c  { color: #6a9955; }
+        .k  { color: #569cd6; }
+        .s  { color: #ce9178; }
+        .fn { color: #dcdcaa; }
+        .v  { color: #9cdcfe; }
+        .g  { color: #b5cea8; }
+        .formula-box {
+            background: var(--cream-dark); border: 1px solid var(--rule);
+            border-radius: 6px; padding: 1.3rem 1.5rem;
+            text-align: center; margin: 1.5rem 0;
+        }
+        .formula {
+            font-family: var(--font-mono); font-size: 1.05rem;
+            color: var(--charcoal); font-weight: 600;
+        }
+        .formula .accent { color: var(--warm); }
+        .two-col {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 1.5rem; margin: 1.5rem 0;
+        }
+        @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+        .col-card {
+            padding: 1.2rem 1.3rem; background: var(--cream-dark);
+            border-radius: 6px; border-top: 3px solid;
+        }
+        .col-card.win { border-color: var(--sage); }
+        .col-card.lose { border-color: var(--terracotta); }
+        .col-card h4 { margin-top: 0; }
+        .col-card.win h4 { color: var(--sage); }
+        .col-card.lose h4 { color: var(--terracotta); }
+        .col-card ul { margin-bottom: 0; }
+        .big-quote {
+            background: var(--charcoal); color: var(--cream);
+            padding: 2.5rem 2rem; border-radius: 8px;
+            margin: 3rem 0; text-align: center;
+        }
+        .big-quote .label {
+            font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.4); margin-bottom: 1rem;
+        }
+        .big-quote h3 {
+            font-family: var(--font-display);
+            font-size: clamp(1.4rem, 3.5vw, 2.2rem);
+            font-weight: 700; line-height: 1.2;
+            color: var(--cream); margin: 0 0 1rem 0;
+        }
+        .big-quote h3 em { font-weight: 400; font-style: italic; color: var(--gold); }
+        .big-quote p {
+            color: rgba(255, 255, 255, 0.6);
+            font-family: var(--font-display); font-style: italic;
+            font-size: 1rem; margin: 0;
+        }
+        table {
+            width: 100%; border-collapse: collapse; margin: 1.5rem 0;
+            font-family: var(--font-mono); font-size: 0.88rem;
+        }
+        th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--rule); }
+        th {
+            font-family: var(--font-body); font-size: 0.75rem;
+            text-transform: uppercase; letter-spacing: 0.08em;
+            color: var(--text-secondary); font-weight: 700;
+        }
+        td.num { text-align: right; color: var(--warm); font-weight: 600; }
+        td.mult { text-align: right; color: var(--sage); font-weight: 600; }
+        td.bad { text-align: right; color: var(--terracotta); font-weight: 600; }
+        tr:hover td { background: var(--cream-dark); }
+        .hl {
+            background: var(--warm-dim); color: var(--warm);
+            padding: 0.05em 0.35em; border-radius: 2px; font-weight: 600;
+        }
+        .toc {
+            background: var(--cream-dark); border-radius: 6px;
+            padding: 1.5rem 1.8rem; margin: 2rem 0 3rem;
+        }
+        .toc h4 { margin-top: 0; margin-bottom: 1rem; }
+        .toc ol { list-style: none; padding-left: 0; columns: 2; column-gap: 2rem; }
+        @media (max-width: 600px) { .toc ol { columns: 1; } }
+        .toc li { margin-bottom: 0.4rem; font-size: 0.92rem; break-inside: avoid; }
+        .toc a { color: var(--ink); text-decoration: none; }
+        .toc a:hover { color: var(--warm); }
+        .toc .num {
+            font-family: var(--font-mono); color: var(--text-muted);
+            font-size: 0.82rem; margin-right: 0.5rem;
+        }
+        .hr-editorial {
+            display: flex; align-items: center; gap: 1rem; margin: 3rem 0;
+        }
+        .hr-editorial::before, .hr-editorial::after {
+            content: ''; flex: 1; height: 1px; background: var(--rule);
+        }
+        .hr-editorial span {
+            font-family: var(--font-display); font-size: 0.85rem;
+            font-style: italic; color: var(--text-muted);
+        }
+        /* SECCIÓN PARA PRINCIPIANTES */
+        .beginner-section {
+            background: var(--cream-dark);
+            border: 1px solid var(--rule);
+            border-radius: 8px;
+            padding: clamp(1.5rem, 3vw, 2.5rem);
+            margin: 3rem 0;
+        }
+        .beginner-eyebrow {
+            display: inline-block;
+            font-size: 0.7rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.16em;
+            padding: 0.3rem 0.8rem; border-radius: 3px;
+            background: var(--sage); color: var(--cream);
+            margin-bottom: 1.2rem;
+        }
+        .beginner-section h2 {
+            font-size: clamp(1.6rem, 3.5vw, 2.2rem);
+            margin-bottom: 0.5rem;
+        }
+        .beginner-section h2 em { color: var(--sage); }
+        .beginner-section h3 {
+            font-size: 1.2rem;
+            margin-top: 2rem;
+            margin-bottom: 0.6rem;
+            color: var(--sage);
+        }
+        .mini-analogy {
+            background: rgba(184, 148, 31, 0.06);
+            border-left: 3px solid var(--gold);
+            padding: 0.8rem 1.1rem;
+            margin: 0.8rem 0 1.2rem;
+            border-radius: 0 4px 4px 0;
+            font-size: 0.92rem;
+            font-style: italic;
+            color: var(--ink);
+            line-height: 1.55;
+        }
+        .mini-analogy strong { font-style: normal; color: var(--charcoal); }
+        /* NUEVO: callout para zonas confusas que Joaquin tiene que rellenar */
+        .callout-confused {
+            background: rgba(196, 85, 61, 0.18);
+            border-left: 4px solid var(--terracotta);
+            padding: 1.2rem 1.4rem;
+            margin: 1.8rem 0;
+            border-radius: 0 4px 4px 0;
+        }
+        .callout-confused .confused-label {
+            display: inline-block;
+            background: var(--terracotta);
+            color: var(--cream);
+            padding: 0.25rem 0.7rem;
+            border-radius: 3px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            margin-bottom: 0.7rem;
+            font-family: var(--font-body);
+        }
+        .callout-confused p {
+            color: var(--terracotta);
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            font-size: 0.95rem;
+        }
+        .callout-confused p:last-child { margin-bottom: 0; }
+        .callout-confused p strong { color: #8a2e1f; }
+        .back-top {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            color: var(--dusty-blue);
+            text-decoration: none;
+            margin-top: 2rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 3px;
+        }
+        .back-top:hover { background: var(--dusty-blue-dim); }
+    </style>
+</head>
+<body>
+
+<a href="../index.html" class="back-link">&larr; Volver al índice</a>
+
+<header class="doc-header">
+    <div class="doc-eyebrow">Clase 2 · Procesamiento de Datos en Tiempo Real</div>
+    <h1 class="doc-title">¿Qué pasa cuando <em>distribuyes</em> OLTP?</h1>
+    <p class="doc-subtitle">CockroachDB, Raft, 2PC, y el costo concreto de la coordinación entre nodos.</p>
+</header>
+
+<section class="section" id="intro">
+    <p class="lead">Distribuir una base no la hace más rápida. La hace más resistente. Esa es la única tesis honesta de toda la clase.</p>
+
+    <p>En la Clase 1 vimos lo que aguanta un solo nodo Postgres bien ajustado: pasamos de ~2,000 TPS a más de 240,000 TPS sin tocar el hardware. Quedó claro que <strong>un nodo solo puede mucho</strong> — más de lo que pensabas. Pero también quedó algo en el aire: ¿qué pasa cuando ese nodo se cae? ¿Qué pasa cuando tu data no entra en una sola máquina? ¿Qué pasa cuando necesitás escribir desde dos regiones distintas?</p>
+
+    <p>Esta clase es la respuesta. Vamos a tomar <strong>CockroachDB</strong> (CRDB), una base distribuida SQL diseñada como "Postgres-compatible pero con réplicas y consenso", y vamos a correr los mismos benchmarks que en la Clase 1. Vas a ver tres cosas:</p>
+
+    <ul>
+        <li><strong>Todo se vuelve más lento.</strong> Entre 3× y 20× más lento, dependiendo del escenario.</li>
+        <li><strong>Hay un caso donde ganás.</strong> Solo uno, pero importante: contención sobre claves que mapean a ranges distintos.</li>
+        <li><strong>El precio que pagás es coordinación.</strong> Y esa coordinación tiene un nombre: <em>Raft</em>.</li>
+    </ul>
+
+    <div class="toc">
+        <h4>Recorrido</h4>
+        <ol>
+            <li><span class="num">00</span><a href="#antes">Antes de empezar — fundamentos</a></li>
+            <li><span class="num">01</span><a href="#recap">Recap: el techo de un nodo</a></li>
+            <li><span class="num">02</span><a href="#distribuir-lento">Distribuir hace todo más lento</a></li>
+            <li><span class="num">03</span><a href="#cap">Teorema CAP — en serio</a></li>
+            <li><span class="num">04</span><a href="#quorum">Quorum y tolerancia a fallos</a></li>
+            <li><span class="num">05</span><a href="#camino-write">El camino de un write</a></li>
+            <li><span class="num">06</span><a href="#raft">Raft — cómo se ponen de acuerdo</a></li>
+            <li><span class="num">07</span><a href="#dos-pc">Transacciones distribuidas — 2PC</a></li>
+            <li><span class="num">08</span><a href="#paradoja">Local vs cross-range — la paradoja</a></li>
+            <li><span class="num">09</span><a href="#serializable">Serializable = retries en la app</a></li>
+            <li><span class="num">10</span><a href="#relojes">Relojes y orden</a></li>
+            <li><span class="num">11</span><a href="#cross-region">Latencia cross-region — la física manda</a></li>
+            <li><span class="num">12</span><a href="#arquitectura">Arquitectura CockroachDB</a></li>
+            <li><span class="num">13</span><a href="#sintesis">Síntesis — la comparación honesta</a></li>
+            <li><span class="num">14</span><a href="#anexo">Anexo — Setup y SSI vs RC</a></li>
+        </ol>
+    </div>
+</section>
+
+<section class="beginner-section" id="antes">
+    <span class="beginner-eyebrow">Nivel 0 · Antes de empezar</span>
+    <h2>Cinco palabras que vas a leer <em>todo el tiempo</em></h2>
+
+    <p>Antes de meternos con CockroachDB, hay cinco conceptos básicos de sistemas distribuidos que conviene tener fijos. Son las piezas con las que se arma todo el resto del documento. Si ya los manejás, saltealos sin culpa.</p>
+
+    <h3>1. Nodo</h3>
+    <p>Un <strong>nodo</strong> es un proceso de base de datos corriendo en una máquina. En el caso de CockroachDB, es un binario (<code>cockroach start</code>) corriendo en un servidor, un container, una VM. Cuando alguien dice "tengo un cluster de 3 nodos", está diciendo "tengo 3 procesos de CRDB corriendo, idealmente en 3 máquinas distintas, conectados entre sí por red".</p>
+
+    <div class="mini-analogy">
+        <strong>Analogía:</strong> un nodo es una sucursal de un banco. Sola atiende clientes, pero coordina con las otras sucursales para que los saldos sean consistentes.
+    </div>
+
+    <h3>2. Cluster</h3>
+    <p>Un <strong>cluster</strong> es el conjunto de nodos que se conocen entre sí y se reconocen como parte del mismo sistema. Comparten metadata, se replican data y se eligen líderes entre ellos. Desde afuera, el cluster se ve como <em>una sola base de datos</em>; podés conectarte a cualquier nodo y recibir respuestas consistentes (con la salvedad de la latencia, que vamos a ver).</p>
+
+    <h3>3. Replicación</h3>
+    <p><strong>Replicación</strong> es tener la misma data en más de un nodo. El sentido es doble: si se cae un nodo, los otros tienen la información; y podés leer desde el nodo más cercano. En CRDB la replicación por defecto es <strong>3 copias</strong> (factor de replicación = 3). Cada pedazo de data vive en tres nodos a la vez, no en uno solo.</p>
+
+    <h3>4. Quorum</h3>
+    <p>Un <strong>quorum</strong> es la mayoría de los nodos que tienen que ponerse de acuerdo para que algo se considere "decidido". La fórmula clásica es <code>⌊N/2⌋+1</code>. Para 3 nodos, el quorum es 2; para 5 nodos, es 3.</p>
+    <p>La idea es: si más de la mitad confirmaron, no puede haber "otra mitad" que haya confirmado algo distinto al mismo tiempo. Por eso el quorum previene cerebros divididos (split-brain).</p>
+
+    <div class="mini-analogy">
+        <strong>Analogía:</strong> en una junta de consorcio de 3 vecinos, hace falta que 2 estén de acuerdo para aprobar algo. Si solo uno opina, no alcanza — quedaría empate técnico con un disidente y un ausente.
+    </div>
+
+    <h3>5. Network partition</h3>
+    <p>Una <strong>partición de red</strong> es cuando un grupo de nodos deja de poder hablar con el otro grupo, aunque cada subgrupo internamente esté sano. No es que los nodos murieron — están vivos, procesando, pero no llegan los mensajes entre ellos.</p>
+    <p>Las particiones ocurren por motivos muy mundanos: un switch que falló, un cable que alguien pateó, un router con bug, una <em>GC pause</em> larga que hace parecer al proceso muerto, una regla de firewall mal cargada. <strong>Las particiones van a pasar.</strong> No es una hipótesis exótica; es una certeza operacional.</p>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text">Toda la teoría de CAP, Raft y 2PC que vas a ver más adelante existe <strong>porque las particiones existen</strong>. Si la red fuera perfecta, la mitad de esta clase no haría falta.</span>
+    </div>
+</section>
+
+<section class="section" id="recap">
+    <span class="section-marker marker-synthesis">Recap · Clase 1</span>
+    <h2>El <em>techo</em> de un solo nodo</h2>
+
+    <p>Antes de comparar con CRDB, recordemos a dónde llegamos con un solo Postgres bien afinado (mismo hardware, mismo contenedor 4 GB, mismo benchmark):</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Escenario</th>
+                <th style="text-align:right;">Postgres TPS</th>
+                <th>Notas</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Naive (1 conexión, autocommit)</td><td class="num">1,773</td><td>El baseline crudo</td></tr>
+            <tr><td>Async (50 conexiones)</td><td class="num">11,650</td><td>Pipelining via asyncpg</td></tr>
+            <tr><td>COPY (1 conn, batch=1000)</td><td class="num">93,533</td><td>Batching nativo</td></tr>
+            <tr><td>COPY paralelo (4 conns)</td><td class="num">242,731</td><td>El techo absoluto</td></tr>
+            <tr><td>Hot row (50 conns, todos al mismo row)</td><td class="num">3,161</td><td>El único caso donde no hay forma de escalar con hardware</td></tr>
+        </tbody>
+    </table>
+
+    <p>Hay un dato que importa más que el resto: en el caso de <code>hot row</code>, Postgres no llega a 3,200 TPS por más conexiones que le agregues, porque <strong>la fila se modifica una a la vez</strong>. Es el único cuello que ningún hardware adicional puede romper.</p>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.15rem;color:var(--ink);margin:1.5rem 0;border-left:3px solid var(--warm);padding-left:1rem;">La pregunta natural: ¿podemos hacer mejor con más nodos?</p>
+
+    <p>La respuesta corta de esta clase: <strong>no, no podés.</strong> Más nodos no te dan más TPS — te dan otra cosa. Y entender qué es esa "otra cosa", y cuánto cuesta, es el resto del documento.</p>
+</section>
+
+<section class="section" id="distribuir-lento">
+    <span class="section-marker marker-investigation">Investigación · Benchmark</span>
+    <h2>Distribuir hace todo <em>más lento</em></h2>
+
+    <p>Primero la mala noticia. Corrimos los mismos benchmarks de la Clase 1 contra un cluster CockroachDB de 3 nodos (en el mismo Docker, mismas restricciones de recursos). Cada escenario es la misma carga, la misma query, los mismos clientes. Solo cambia el backend.</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Escenario</th>
+                <th style="text-align:right;">Postgres</th>
+                <th style="text-align:right;">CockroachDB</th>
+                <th style="text-align:right;">Ratio</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Naive (1 conn)</td><td class="num">1,773</td><td class="num">490</td><td class="bad">3.6× más lento</td></tr>
+            <tr><td>Async (50 conns)</td><td class="num">11,650</td><td class="num">2,868</td><td class="bad">4.1×</td></tr>
+            <tr><td>COPY (1 conn, batch=1000)</td><td class="num">93,533</td><td class="num">9,377</td><td class="bad">10×</td></tr>
+            <tr><td>COPY paralelo (4 conns)</td><td class="num">242,731</td><td class="num">11,786</td><td class="bad">20.6×</td></tr>
+            <tr><td>Hot row (50 conns)</td><td class="num">3,161</td><td class="num">622</td><td class="bad">5.1×</td></tr>
+        </tbody>
+    </table>
+
+    <p>Donde Postgres tira <strong>242k TPS</strong> con batching paralelo, CRDB se queda en <strong>11.7k</strong>. Es un orden de magnitud para abajo, y no es por mala configuración: es por la naturaleza del sistema.</p>
+
+    <h3>Latencia: a dónde se va el tiempo</h3>
+
+    <p>El TPS solo cuenta la mitad de la historia. La otra mitad es la latencia — cuánto tarda <em>cada</em> transacción.</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Escenario</th>
+                <th style="text-align:right;">PG p50</th>
+                <th style="text-align:right;">CRDB p50</th>
+                <th style="text-align:right;">PG p99</th>
+                <th style="text-align:right;">CRDB p99</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Naive (1 conn)</td><td>0.53 ms</td><td>1.78 ms</td><td>1.06 ms</td><td class="bad">6.87 ms</td></tr>
+            <tr><td>Async (50 conns)</td><td>3.95 ms</td><td>15.19 ms</td><td>9.01 ms</td><td class="bad">48.78 ms</td></tr>
+            <tr><td>Hot row (50 conns)</td><td>10.82 ms</td><td>69.75 ms</td><td>75.25 ms</td><td class="bad">188.41 ms</td></tr>
+        </tbody>
+    </table>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">p50 / p99</span> — Percentiles de latencia</span>
+        <p><strong>p50</strong> (la mediana) es el tiempo bajo el cual quedan el 50% de los pedidos. <strong>p99</strong> es el tiempo bajo el cual quedan el 99% — o sea, el peor 1% es peor que eso.</p>
+        <p>Ejemplo: si ordenás 10 latencias <code>1, 1, 2, 2, 3, 3, 4, 5, 6, 9</code>, la p50 es 3 ms (el del medio) y la p99 anda por 9 ms (el peor). En producción siempre mirá p99, no el promedio — el promedio te miente sobre la experiencia del peor usuario.</p>
+    </div>
+
+    <h3>La jerarquía de las latencias</h3>
+
+    <p>¿Por qué pasa esto? Porque cada operación en CRDB tiene que cruzar la red al menos una vez, y la red es <em>lenta</em> comparada con la memoria o el disco local:</p>
+
+    <table>
+        <thead>
+            <tr><th>Operación</th><th style="text-align:right;">Latencia típica</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Acceso a memoria local</td><td>~100 ns</td></tr>
+            <tr><td>Lectura de SSD</td><td>~100 μs</td></tr>
+            <tr><td><strong>fsync del WAL (Clase 1)</strong></td><td>~10–50 μs</td></tr>
+            <tr><td>Round-trip dentro del mismo datacenter</td><td class="bad">~500 μs</td></tr>
+            <tr><td>Round-trip cross-region</td><td class="bad">~50–150 ms</td></tr>
+        </tbody>
+    </table>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text">La red agrega <strong>500 μs como piso</strong> a cada coordinación. Eso es 10–50× lo que cuesta un fsync local. <strong>Distribuir es pagar el peaje del network en cada escritura</strong> — y a veces más de una vez, como vamos a ver con 2PC.</span>
+    </div>
+
+    <p>Si encima la coordinación involucra dos round-trips (gateway → leaseholder → followers → ACK → leaseholder → gateway → cliente), el peaje se multiplica. Eso es exactamente lo que está pasando en los números de arriba.</p>
+
+    <p style="font-family:var(--font-display);font-style:italic;font-size:1.2rem;color:var(--ink);margin:2rem 0;border-left:3px solid var(--warm);padding-left:1rem;">Si todo es más lento, ¿por qué alguien distribuye?</p>
+
+    <p>La respuesta no está en throughput. Está en tres cosas: <strong>tolerancia a fallas</strong>, <strong>data que no entra en un solo nodo</strong>, y <strong>escritura multi-región</strong>. Lo vamos a ver en las próximas secciones, pero el frame mental ya cambió: distribuir no es una optimización, es un seguro.</p>
+</section>
+
+<section class="section" id="cap">
+    <span class="section-marker marker-theory">Teoría · CAP</span>
+    <h2>El teorema <em>CAP</em>, en serio</h2>
+
+    <p>Probablemente lo viste como una imagen con tres círculos que se cruzan y la frase "elegí dos de tres". Esa explicación es <em>casi</em> mentira. Vamos a desarmarla bien.</p>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">CAP</span> — Consistency, Availability, Partition tolerance</span>
+        <p><strong>C — Consistency:</strong> todas las lecturas ven el último write confirmado. No hay data "vieja" circulando.</p>
+        <p><strong>A — Availability:</strong> todo nodo no-fallado responde a cada pedido (no bloquea, no rechaza).</p>
+        <p><strong>P — Partition tolerance:</strong> el sistema sigue funcionando aunque la red se parta en dos y haya nodos que no se vean entre sí.</p>
+        <p>El teorema (Brewer, 2000; probado por Gilbert & Lynch en 2002) dice que en presencia de una partición, <strong>no podés tener C y A al mismo tiempo</strong>. Tenés que elegir.</p>
+    </div>
+
+    <h3>El punto que casi nadie cuenta bien</h3>
+
+    <ul>
+        <li><strong>Durante operación normal</strong> (sin partición) podés tener C y A juntas. El trade-off solo aparece cuando hay partición.</li>
+        <li><strong>P no es opcional.</strong> Las particiones van a pasar — cables, switches, GC pauses, kernels que entran en swap. No podés "elegir no tolerar particiones"; podés ignorarlas y romper feo cuando lleguen, pero pasar van a pasar.</li>
+        <li><strong>La elección real es: durante una partición, ¿qué hacés?</strong> Rechazás requests para preservar consistencia (CP), o respondés con data potencialmente vieja para preservar disponibilidad (AP).</li>
+    </ul>
+
+    <div class="analogy">
+        <div class="analogy-label">Analogía</div>
+        <p>Imaginá un Google Doc compartido entre dos personas. <strong>C</strong> = los dos ven exactamente la misma versión al mismo tiempo. <strong>A</strong> = los dos siempre pueden tipear y guardar. <strong>P</strong> = sigue funcionando aunque la conexión a internet se parta en dos.</p>
+        <p>Cuando se parte la red: o bloqueás la edición hasta que se reconecte (esa es la postura <strong>CP</strong>: priorizo consistencia), o dejás que los dos sigan editando en paralelo y reconciliás después (postura <strong>AP</strong>: priorizo disponibilidad, pago el costo de tener que resolver conflictos).</p>
+    </div>
+
+    <h3>CP vs AP — dos posturas, dos sistemas</h3>
+
+    <div class="two-col">
+        <div class="col-card lose">
+            <h4>CP — CockroachDB</h4>
+            <ul>
+                <li>Si pierde quorum: <strong>rechaza writes</strong></li>
+                <li>No sirve reads "stale" (viejas)</li>
+                <li>Garantía: todo lo que leés es la última versión confirmada</li>
+                <li>Costo: disponibilidad cae durante la partición</li>
+            </ul>
+        </div>
+        <div class="col-card win">
+            <h4>AP — Cassandra, DynamoDB clásico</h4>
+            <ul>
+                <li>Si hay partición: <strong>ambos lados aceptan writes</strong></li>
+                <li>Reads pueden devolver data vieja</li>
+                <li>Reconciliación posterior (last-write-wins, CRDTs, vector clocks)</li>
+                <li>Costo: lógica de la app tiene que tolerar conflictos</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text"><strong>La crítica de Kleppmann:</strong> CAP es sobre una consistencia muy específica (<em>linearizability</em>) y una disponibilidad muy específica (todo nodo no-fallado responde). Los sistemas reales viven entre estos extremos — hay decenas de modelos de consistencia intermedios (causal, eventual, read-your-writes), y casi ninguna base es "puramente" CP o AP. CAP es una primera aproximación útil, no una clasificación final.</span>
+    </div>
+
+    <h3>Por qué OLTP elige CP</h3>
+
+    <p>Pensá en un saldo bancario. Mariana tiene $1,000. La red se parte entre dos datacenters. Mariana paga $800 desde un lado; al mismo tiempo, paga $800 desde el otro lado.</p>
+
+    <ul>
+        <li>En un sistema <strong>AP con last-write-wins</strong>: los dos writes se aceptan en lados distintos. Cuando se reconcilia, gana el más nuevo. El saldo queda en $200 — pero el banco le debe a dos comercios $800 cada uno. <strong>Literalmente perdió plata.</strong></li>
+        <li>En un sistema <strong>CP</strong>: uno de los dos lados de la partición no tiene quorum, así que rechaza el segundo pago. Mariana ve un error. Está mal, pero la plata no desapareció.</li>
+    </ul>
+
+    <p>Por eso para OLTP (bancos, e-commerce, inventarios, billing) la elección por defecto es CP. <strong>Más vale un error visible que data corrupta silenciosa.</strong></p>
+</section>
+
+<section class="section" id="quorum">
+    <span class="section-marker marker-demo">Demo · demo_quorum.py</span>
+    <h2>Quorum y <em>tolerancia a fallos</em></h2>
+
+    <p>Ahora bajemos la teoría al concreto. ¿Qué pasa, en vivo, cuando matás un nodo de un cluster CRDB de 3?</p>
+
+    <div class="definition">
+        <span class="term">Quorum — ⌊N/2⌋+1</span>
+        <p>El número mínimo de nodos que tienen que estar disponibles y confirmar una operación para que se considere comprometida.</p>
+        <p><strong>3 nodos:</strong> quorum = 2. Podés perder 1 y seguir funcionando.<br>
+        <strong>5 nodos:</strong> quorum = 3. Podés perder 2.<br>
+        <strong>7 nodos:</strong> quorum = 4. Podés perder 3.</p>
+        <p>Más nodos = más tolerancia, pero también más latencia (todo write tiene que esperar más confirmaciones). Por eso los clusters CRDB típicos son de 3 o 5 nodos, no de 50.</p>
+    </div>
+
+    <h3>Fase A: matar 1 de 3 nodos durante carga</h3>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">demo_quorum.py</span></div>
+        <div class="code-body"><span class="v">$</span> uv run python demos/demo_quorum.py
+<span class="c"># Fase 1: inserts en steady state (~2,500 TPS)</span>
+<span class="c"># Fase 2: docker kill cockroach-node-2</span>
+<span class="c"># Fase 3: TPS dip durante leader re-election</span>
+<span class="c"># Fase 4: TPS se recupera — quorum sigue (2/3)</span>
+<span class="c"># Fase 5: restart cockroach-node-2 → catch up</span></div>
+    </div>
+
+    <p>Lo que se observa:</p>
+
+    <ul>
+        <li><strong>Dip de TPS de 3–5 segundos</strong> mientras se elige un nuevo leaseholder para las ranges que tenían su leader en el nodo muerto.</li>
+        <li><strong>Recuperación automática.</strong> Nadie tuvo que tocar nada — los nodos sobrevivientes detectaron la falla por timeout de heartbeats y dispararon una elección.</li>
+        <li><strong>Cero errores devueltos al cliente.</strong> Los requests no se rechazaron; se estancaron (stalled) durante el dip y después se procesaron. Para el cliente fue una latencia spike, no una falla.</li>
+        <li><strong>Cuando el nodo vuelve</strong>, se pone al día replicando los entries del Raft log que se perdió. Vuelve a aceptar tráfico cuando está sincronizado.</li>
+    </ul>
+
+    <h3>Fase B: matar 2 de 3 nodos</h3>
+
+    <p>Acá la cosa cambia. Si matás 2 nodos, solo queda 1 vivo — y 1 no es mayoría de 3. <strong>Quorum perdido.</strong></p>
+
+    <ul>
+        <li>El nodo sobreviviente <strong>se niega a aceptar writes</strong>. No puede confirmar que sea el dato más fresco — quizás los otros dos nodos (los muertos) sabían algo que él no.</li>
+        <li>Los reads que requieren consistencia fuerte también se rechazan.</li>
+        <li>Esto es <strong>CP en acción</strong>: el sistema prefiere rechazar antes que servir data potencialmente inconsistente.</li>
+    </ul>
+
+    <div class="callout callout-win">
+        <span class="callout-icon">✓</span>
+        <span class="callout-text"><strong>Esto es lo que estás comprando con la penalty de latencia:</strong> el cluster nunca arriesgó inconsistencia. Cuando vuelve un nodo y se restablece el quorum, las escrituras resumen automáticamente. No hay corrupción silenciosa, no hay reconciliación manual, no hay un DBA leyendo logs a las 3 AM tratando de adivinar qué versión de la fila es la "correcta".</span>
+    </div>
+</section>
+
+<section class="section" id="camino-write">
+    <span class="section-marker marker-bottleneck">El camino del write</span>
+    <h2>Gateway, Leaseholder, <em>Raft</em></h2>
+
+    <p>Cuando hacés un <code>INSERT</code> o <code>UPDATE</code> contra CRDB, la query no toca cualquier nodo aleatorio — pasa por una coreografía precisa. Veamos los actores:</p>
+
+    <div class="definition">
+        <span class="term">Gateway</span>
+        <p>El nodo donde aterriza tu conexión SQL. Es el que parsea la query, hace el plan, y orquesta la ejecución. Si vos abrís una conexión y termina en <code>node-1</code>, ese es tu gateway por la duración de la sesión.</p>
+        <p>Cualquier nodo puede ser gateway de cualquier conexión. No hay un nodo "especial" para SQL.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term">Leaseholder</span>
+        <p>El nodo que <em>posee el lease</em> de una range específica. La range es un pedazo de la tabla (un rango de keys), y su leaseholder es el único nodo autorizado a aceptar reads y writes para esa range.</p>
+        <p>Los demás nodos que tienen replicada esa range son <strong>followers</strong>: reciben los writes vía Raft, pero no atienden tráfico SQL directamente.</p>
+        <p>Cada range tiene <strong>un solo</strong> leaseholder, y los leases están distribuidos entre nodos para balancear la carga.</p>
+    </div>
+
+    <h3>Caso A — Gateway = Leaseholder (el caso feliz)</h3>
+
+    <p>Tu conexión cayó en el nodo que justo es el leaseholder de la range que vas a tocar. El flujo:</p>
+
+    <ol>
+        <li>Cliente envía <code>INSERT</code> al <strong>nodo 1</strong>.</li>
+        <li>Nodo 1 (gateway) parsea, planea. Como además es leaseholder de la range, no tiene que forwardear nada.</li>
+        <li>Nodo 1 escribe la entry en su Raft log local (WAL fsync).</li>
+        <li>Nodo 1 envía <code>AppendEntries</code> a los 2 followers en paralelo.</li>
+        <li>Los followers fsyncan en su WAL y devuelven ACK.</li>
+        <li>Con 1 ACK (porque el leader cuenta como 1 → quorum = 2), commit. Respuesta al cliente.</li>
+    </ol>
+
+    <p><strong>Total:</strong> 1 round-trip de red para Raft, en paralelo con los followers. Es el caso óptimo.</p>
+
+    <h3>Caso B — Gateway ≠ Leaseholder (el caso normal)</h3>
+
+    <p>Tu conexión cayó en un nodo que <em>no</em> es leaseholder de la range que vas a tocar:</p>
+
+    <ol>
+        <li>Cliente envía <code>INSERT</code> al <strong>nodo 1</strong>.</li>
+        <li>Nodo 1 parsea, planea. Descubre que la range vive en el nodo 2.</li>
+        <li><strong>Nodo 1 forwardea el pedido al nodo 2</strong> — esto es un round-trip extra que no estaba en el caso A.</li>
+        <li>Nodo 2 (leaseholder) hace WAL fsync y manda <code>AppendEntries</code> a sus followers.</li>
+        <li>Quorum de ACKs → nodo 2 commitea.</li>
+        <li>Nodo 2 responde al nodo 1.</li>
+        <li>Nodo 1 responde al cliente.</li>
+    </ol>
+
+    <p><strong>Total:</strong> 2 round-trips de red. Ese hop extra son ~500 μs adicionales, en el mejor caso (mismo datacenter).</p>
+
+    <div class="callout-confused">
+        <span class="confused-label">⚠ NO ENTIENDO — DAME MÁS CONTEXTO</span>
+        <p>Joaquin: el profesor muestra dos diagramas — gateway=leaseholder vs gateway≠leaseholder — pero me quedan dudas sobre <strong>cómo se decide qué nodo es gateway</strong>.</p>
+        <p>¿Es random según dónde caiga la conexión TCP del cliente? ¿El driver de CRDB (por ejemplo el de Python o el de Go) es "inteligente" y rutea a propósito al leaseholder esperado? ¿O siempre cae donde el load balancer decida?</p>
+        <p>Y la pregunta más concreta: si una conexión va a un nodo que NO es leaseholder de la mayoría de las ranges que va a tocar durante la sesión, <strong>¿hay re-routing dinámico en algún momento</strong>, o se paga el extra hop siempre?</p>
+        <p><strong>Necesito que me cuentes:</strong> el rol exacto del driver, si hay descubrimiento de leaseholder, y si el patrón típico es poner un proxy/balancer enfrente o dejar que el cliente caiga donde quiera.</p>
+    </div>
+</section>
+
+<section class="section" id="raft">
+    <span class="section-marker marker-theory">Teoría · Raft</span>
+    <h2>Raft — cómo se ponen <em>de acuerdo</em></h2>
+
+    <p>Toda la magia del párrafo anterior ("nodo 2 manda AppendEntries y espera quorum") está implementada por un algoritmo concreto: <strong>Raft</strong>. Es el protocolo de consenso distribuido más popular en sistemas modernos, justamente porque fue diseñado para ser entendible — el paper original se llama <em>"In Search of an Understandable Consensus Algorithm"</em>.</p>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">Raft</span> — Protocolo de consenso distribuido</span>
+        <p>Algoritmo que permite a un conjunto de nodos ponerse de acuerdo sobre una secuencia de operaciones, incluso si algunos nodos fallan o la red se pone inestable. Diseñado por Ongaro & Ousterhout (2014) como alternativa más legible a Paxos.</p>
+        <p>Dos mecanismos principales: <strong>elección de líder</strong> y <strong>replicación de log</strong>. Todo lo demás (membership changes, snapshots) son extensiones.</p>
+    </div>
+
+    <h3>Elección de líder</h3>
+
+    <ul>
+        <li>Cada nodo tiene un <strong>term number</strong> — un contador monótonamente creciente.</li>
+        <li>Los followers esperan heartbeats periódicos del leader. Si no llegan en una ventana (<em>election timeout</em>, típicamente 150–300 ms con jitter), un follower se postula como candidato y aumenta su term.</li>
+        <li>El candidato manda <code>RequestVote</code> a todos. Cada nodo vota por un candidato por term — el primero que pidió, si tiene un log al menos tan completo como el del votante.</li>
+        <li>El candidato que junta mayoría de votos se vuelve leader. Si nadie junta mayoría (split vote), espera el siguiente timeout y reintenta.</li>
+        <li>Los terms y el quorum <strong>previenen split-brain</strong>: no puede haber dos leaders válidos del mismo term, porque cada nodo solo vota una vez por term.</li>
+    </ul>
+
+    <h3>Replicación de log</h3>
+
+    <ul>
+        <li>El leader recibe writes del gateway y los appendea a su log local.</li>
+        <li>Envía <code>AppendEntries</code> RPC a cada follower con las nuevas entries.</li>
+        <li>Los followers appendean a su log y responden ACK.</li>
+        <li>Cuando el leader tiene ACK de mayoría (incluyéndose), marca la entry como <strong>committed</strong> y notifica al gateway.</li>
+        <li>En el próximo heartbeat, el leader le dice a los followers cuál es el último índice committed, y ellos aplican la entry a su state machine local.</li>
+    </ul>
+
+    <h3>Safety: la propiedad clave</h3>
+
+    <p>Raft garantiza que <strong>una entry committed nunca se pierde</strong>. Esto se logra porque la elección exige que el nuevo leader tenga un log al menos tan actualizado como cualquier voter — y como el voter es una mayoría, al menos uno de ellos tiene todas las entries committed. Por inducción, el nuevo leader las tiene también.</p>
+
+    <h3>Cuánto cuesta</h3>
+
+    <ul>
+        <li><strong>3 nodos → quorum = 2.</strong> Cada write necesita el leader + 1 follower ACK.</li>
+        <li><strong>5 nodos → quorum = 3.</strong> Leader + 2 followers.</li>
+        <li><strong>La latencia escala lento con N</strong>, porque los followers se contactan en paralelo. Pero la latencia mínima de un write es siempre 1 round-trip de red al follower más rápido.</li>
+    </ul>
+
+    <div class="formula-box">
+        <div class="formula">Cada write = leader + <span class="accent">1 RTT</span> al follower más rápido (mínimo absoluto)</div>
+    </div>
+
+    <h3>¿Y si se muere el leader?</h3>
+
+    <ol>
+        <li>Los followers dejan de recibir heartbeats.</li>
+        <li>Después del election timeout (con jitter para evitar split votes), alguno se postula.</li>
+        <li>El que tenga el log más completo gana la elección de la mayoría.</li>
+        <li>El nuevo leader retransmite entries que quizás no terminaron de replicarse, fuerza a los followers a coincidir con su log, y vuelve a aceptar writes.</li>
+    </ol>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">La elección toma <strong>segundos</strong>, no microsegundos. Durante esa ventana, los writes a las ranges afectadas se estancan (no fallan, pero quedan pendientes). Esa es exactamente la latencia spike que ves en el demo de quorum cuando matás un nodo. En producción, una elección de 3 segundos puede traducirse en miles de requests stalled — tu app necesita timeouts razonables y reintentos.</span>
+    </div>
+</section>
+
+<section class="section" id="dos-pc">
+    <span class="section-marker marker-bottleneck-2">Bottleneck distribuido</span>
+    <h2>Transacciones <em>distribuidas</em> — 2PC</h2>
+
+    <p>Hasta acá Raft se encargaba de replicar writes <strong>dentro de una range</strong>. Pero ¿qué pasa cuando una transacción tiene que tocar <em>dos ranges distintas</em> atómicamente?</p>
+
+    <h3>El problema concreto</h3>
+
+    <p>Tabla <code>accounts</code> con <code>id</code> entre 1 y 1000. CRDB la partió en dos ranges para distribuir la carga:</p>
+
+    <ul>
+        <li><strong>Range A:</strong> keys 1–500. Leaseholder en Node 2.</li>
+        <li><strong>Range B:</strong> keys 501–1000. Leaseholder en Node 3.</li>
+    </ul>
+
+    <p>Ahora quiero hacer una transferencia bancaria: descontar $100 de la cuenta 250 y sumar $100 a la cuenta 750. <strong>Las dos cosas tienen que pasar o ninguna.</strong></p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">transfer.sql</span></div>
+        <div class="code-body"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - <span class="g">100</span> <span class="k">WHERE</span> id = <span class="g">250</span>;
+<span class="c">-- ↑ esta fila vive en Range A (leaseholder = Node 2)</span>
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + <span class="g">100</span> <span class="k">WHERE</span> id = <span class="g">750</span>;
+<span class="c">-- ↑ esta fila vive en Range B (leaseholder = Node 3)</span>
+<span class="k">COMMIT</span>;</div>
+    </div>
+
+    <p>Esta transacción cruza dos Raft groups distintos. No alcanza con que un solo grupo se ponga de acuerdo — tienen que <strong>ponerse de acuerdo entre grupos</strong>. Para eso existe 2PC.</p>
+
+    <div class="definition">
+        <span class="term">Coordinator</span>
+        <p>En CRDB, el coordinator es siempre <strong>el gateway</strong> — el nodo donde aterrizó tu conexión SQL. Es quien orquesta el 2PC: pregunta a los participantes, junta respuestas, decide commit o abort.</p>
+    </div>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">2PC</span> — Two-Phase Commit</span>
+        <p>Protocolo clásico (1980s) para hacer que múltiples participantes en una transacción se pongan de acuerdo en commitear o abortar atómicamente. Dos fases: <strong>PREPARE</strong> y <strong>COMMIT</strong>.</p>
+        <p>Famosamente <strong>bloqueante</strong>: si el coordinator muere en medio, los participantes quedan trabados.</p>
+    </div>
+
+    <h3>Las dos fases</h3>
+
+    <h4>Fase 1 — PREPARE</h4>
+    <ul>
+        <li>Coordinator (Node 1) le manda <code>PREPARE</code> al leaseholder de Range A (Node 2) y al de Range B (Node 3).</li>
+        <li>Cada leaseholder agarra locks sobre las filas afectadas, verifica que pueda commitear, y replica el "voto a favor" en su Raft group.</li>
+        <li>Cada uno responde <code>YES, ready to commit</code> al coordinator.</li>
+    </ul>
+
+    <h4>Fase 2 — COMMIT</h4>
+    <ul>
+        <li>Si el coordinator recibió todos los YES, manda <code>COMMIT</code> a ambos.</li>
+        <li>Cada participante hace efectivo el cambio y libera locks.</li>
+        <li>Si <strong>alguno</strong> respondió NO en fase 1, el coordinator manda <code>ABORT</code> a todos y nadie commitea.</li>
+    </ul>
+
+    <p>El costo en round-trips: 2× por fase (request + ACK) × 2 fases = <strong>4 RTTs</strong> en el peor caso. Por eso las cross-range transactions son notablemente más lentas que las que viven en una sola range.</p>
+
+    <div class="analogy">
+        <div class="analogy-label">Analogía</div>
+        <p>2PC es como una <strong>boda con votos por correo certificado</strong>. El oficiante (coordinator) le pregunta a cada parte: "¿Aceptás?" — eso es PREPARE. Cada novio responde por carta certificada "sí, acepto" — esa carta tiene fuerza vinculante, equivalente a que ya agarraron el lock.</p>
+        <p>El oficiante junta las dos cartas y manda una tercera carta: "¡Listo, quedan casados!" — eso es COMMIT. Cada novio recibe la confirmación y oficialmente está casado.</p>
+        <p>El problema: si el oficiante se muere <strong>entre</strong> recibir las cartas y mandar el COMMIT, los novios quedan en <em>limbo legal</em>. Ya firmaron, ya están comprometidos, pero nadie les confirmó si la boda salió. Y no pueden casarse con otra persona hasta que se aclare. Eso es el <strong>blocking de 2PC</strong>.</p>
+    </div>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">2PC es <strong>bloqueante</strong>: si el coordinator muere entre PREPARE y COMMIT, los participantes quedan con locks tomados <strong>indefinidamente</strong> esperando una respuesta que no va a llegar. Es un problema conocido desde los años 80, y muchas variantes (3PC, Paxos Commit, parallel commits) intentan resolverlo con distintos trade-offs.</span>
+    </div>
+
+    <div class="callout-confused">
+        <span class="confused-label">⚠ NO ENTIENDO — DAME MÁS CONTEXTO</span>
+        <p>Joaquin: el profesor menciona que CockroachDB resuelve este problema con <strong>"parallel commits"</strong> — la idea es que el coordinator escribe el <em>status</em> de la transacción a un registro distribuido <em>en paralelo</em> con el último batch de writes, así los participantes pueden descubrir el outcome independientemente del coordinator.</p>
+        <p>El mecanismo exacto me hace ruido. Necesito entender:</p>
+        <p>1. <strong>¿Dónde vive ese "registro distribuido"?</strong> ¿Es otra Raft group más (una range de metadata)? ¿Cómo se llama esa range en la jerga de CRDB?</p>
+        <p>2. <strong>Si el coordinator muere DESPUÉS de escribir el status pero ANTES de notificar a los participantes</strong>, ¿cómo se entera el participante de que la transacción se commiteó? ¿Hace polling al registro? ¿Hay un timeout y va a leer?</p>
+        <p>3. <strong>¿Qué pasa con los locks mientras tanto?</strong> ¿Se mantienen tomados o hay algún mecanismo para liberarlos si el coordinator desapareció?</p>
+        <p><strong>Necesito que me cuentes:</strong> la implementación con más detalle (idealmente con un diagrama de secuencia o pseudo-código), o que me pases el blog post oficial de CRDB sobre parallel commits.</p>
+    </div>
+</section>
+
+<section class="section" id="paradoja">
+    <span class="section-marker marker-investigation">Investigación · Resultados</span>
+    <h2>Local vs cross-range — la <em>paradoja</em></h2>
+
+    <p>Acá viene el resultado más contraintuitivo de toda la clase. Corrimos el benchmark de transferencias bancarias en CRDB con dos configuraciones:</p>
+
+    <ul>
+        <li><strong>Local:</strong> ambas cuentas viven en la misma range (cuentas con id cercano entre sí, todo cae en Range A).</li>
+        <li><strong>Cross-range:</strong> el sender está en Range A (id < 501), el receiver está en Range B (id ≥ 501). Cada transferencia cruza el split en key 501.</li>
+    </ul>
+
+    <p>Y para cada uno, dos niveles de contención (baja: muchas cuentas distintas; alta: todos golpeando las mismas 5 filas).</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Escenario</th>
+                <th style="text-align:right;">TPS</th>
+                <th style="text-align:right;">p50</th>
+                <th style="text-align:right;">p99</th>
+                <th style="text-align:right;">Retry %</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Local, baja contención</td><td class="num">~916</td><td>9 ms</td><td>34 ms</td><td>0%</td></tr>
+            <tr><td><strong>Local, alta contención</strong></td><td class="bad">~9</td><td class="bad">544 ms</td><td class="bad">5.5 s</td><td class="bad">53%</td></tr>
+            <tr><td>Cross-range, baja contención</td><td class="num">~707</td><td>13 ms</td><td>35 ms</td><td>0%</td></tr>
+            <tr><td><strong>Cross-range, alta contención</strong></td><td class="num">~187</td><td>27 ms</td><td>195 ms</td><td>0.4%</td></tr>
+        </tbody>
+    </table>
+
+    <p>Mirá la columna de <strong>alta contención</strong>: local da <strong>9 TPS</strong>, cross-range da <strong>187 TPS</strong>. <span class="hl">Cross-range es 20× más rápido bajo contención que local</span>. ¿Cómo es posible?</p>
+
+    <h3>Por qué pasa</h3>
+
+    <p>El truco está en cómo se distribuyen los conflictos entre Raft groups. Veámoslo lado a lado:</p>
+
+    <div class="two-col">
+        <div class="col-card lose">
+            <h4>Local — 9 TPS, 53% retries</h4>
+            <ul>
+                <li>Todas las cuentas (sender y receiver) están en la misma range.</li>
+                <li>Una única leaseholder serializa <strong>todo</strong>.</li>
+                <li>Sender pool y receiver pool se <strong>superponen</strong> en las claves usadas.</li>
+                <li>Una transacción que está leyendo el row 498 como sender colisiona con otra que lo está updating como receiver — conflicto <em>cross-role</em>.</li>
+                <li>SSI detecta el conflict en commit-time y <strong>aborta al perdedor</strong>.</li>
+                <li>Cascada de retries: el abortado reintenta, vuelve a chocar con otro nuevo, lo abortan, y así.</li>
+            </ul>
+        </div>
+        <div class="col-card win">
+            <h4>Cross-range — 187 TPS, 0.4% retries</h4>
+            <ul>
+                <li>Senders en keys {498, 499, 500}, receivers en keys {501, 502, 503} → conjuntos <strong>disjuntos</strong>.</li>
+                <li>El split en key 501 separó leaseholders → Range A y Range B procesan independientemente.</li>
+                <li>Cross-role conflicts son <em>imposibles</em>: nadie es sender y receiver de la misma key.</li>
+                <li>Solo hay conflictos same-role (dos senders chocando, dos receivers chocando).</li>
+                <li>Same-role conflicts se resuelven con <strong>timestamp push</strong> — sin abort, sin retry cascade.</li>
+                <li>Throughput cae pero no se desploma.</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="callout callout-win">
+        <span class="callout-icon">✓</span>
+        <span class="callout-text">El split en key 501 <em>accidentalmente</em> separó los dos roles de la transferencia en leaseholders distintos. Same-role conflicts resuelven con timestamp push — sin abort, sin retry cascade. <strong>Este es el beneficio concreto de distribuir: dominios de contención independientes.</strong> Solo funciona cuando tus hot keys mapean limpio a ranges distintos — si todos tus hot keys terminan en la misma range, distribuir no te compra nada.</span>
+    </div>
+
+    <div class="definition">
+        <span class="term"><span class="term-acronym">SSI</span> — Serializable Snapshot Isolation</span>
+        <p>El nivel de aislamiento por defecto de CockroachDB. Las transacciones operan sobre un snapshot consistente; los conflictos se detectan en commit-time. Si dos transacciones tienen un conflicto de serialización, <strong>una de las dos aborta</strong> (la que llega segunda) y el cliente recibe un error <code>40001</code>.</p>
+        <p>A diferencia de Postgres por defecto (Read Committed), donde una transacción que choca con un lock <em>espera</em> que el otro termine, en SSI <strong>no se espera</strong>: se aborta el perdedor y se le pide que reintente. Por eso tu app necesita lógica de retry.</p>
+    </div>
+
+    <div class="callout-confused">
+        <span class="confused-label">⚠ NO ENTIENDO — DAME MÁS CONTEXTO</span>
+        <p>Joaquin: ¿qué es exactamente un <strong>"timestamp push"</strong>? Entiendo la intuición — en vez de abortar al perdedor, le movés el reloj para que parezca que llegó más tarde — pero el mecanismo concreto en CRDB me queda gris.</p>
+        <p>Concretamente: ¿se actualiza el <em>read timestamp</em> de la transacción? ¿se reasigna el <em>write timestamp</em>? ¿qué pasa con los reads que ya hizo la transacción antes del push — quedan inconsistentes con el nuevo timestamp?</p>
+        <p><strong>Necesito que me cuentes:</strong> el mecanismo paso a paso, idealmente con un ejemplo (txn A push de txn B, qué timestamps cambian, qué lectura se invalida o no).</p>
+    </div>
+</section>
+
+<section class="section" id="serializable">
+    <span class="section-marker marker-friction">Friction · Aplicación</span>
+    <h2>Serializable = retries <em>en la aplicación</em></h2>
+
+    <p>Una consecuencia directa de SSI: tu código de aplicación tiene que estar preparado para reintentar transacciones. No es opcional. No es algo que arregla la base por vos.</p>
+
+    <h3>Qué pasa cuando hay conflicto</h3>
+
+    <ul>
+        <li>Postgres (Read Committed default): si dos transacciones chocan en un lock, la segunda <strong>espera</strong> a que la primera termine. Throughput cae pero no hay errores.</li>
+        <li>CockroachDB (SSI default): si dos transacciones chocan, una <strong>aborta inmediatamente</strong> con error <code>40001 — serialization failure</code>. El cliente tiene que reintentar la transacción completa, no solo la query individual.</li>
+    </ul>
+
+    <h3>El patrón de retry</h3>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">transfer.py</span></div>
+        <div class="code-body"><span class="k">import</span> psycopg2
+<span class="k">import</span> time
+<span class="k">import</span> random
+
+<span class="k">def</span> <span class="fn">transfer</span>(conn, src, dst, amount, max_retries=<span class="g">5</span>):
+    <span class="k">for</span> attempt <span class="k">in</span> <span class="fn">range</span>(max_retries):
+        <span class="k">try</span>:
+            <span class="k">with</span> conn:
+                <span class="k">with</span> conn.<span class="fn">cursor</span>() <span class="k">as</span> cur:
+                    cur.<span class="fn">execute</span>(<span class="s">"BEGIN"</span>)
+                    cur.<span class="fn">execute</span>(
+                        <span class="s">"UPDATE accounts SET balance = balance - %s WHERE id = %s"</span>,
+                        (amount, src),
+                    )
+                    cur.<span class="fn">execute</span>(
+                        <span class="s">"UPDATE accounts SET balance = balance + %s WHERE id = %s"</span>,
+                        (amount, dst),
+                    )
+                    cur.<span class="fn">execute</span>(<span class="s">"COMMIT"</span>)
+            <span class="k">return</span>
+        <span class="k">except</span> psycopg2.errors.SerializationFailure:
+            <span class="c"># Backoff exponencial con jitter — clave para evitar livelock</span>
+            time.<span class="fn">sleep</span>((<span class="g">2</span> ** attempt) * <span class="g">0.01</span> + random.<span class="fn">random</span>() * <span class="g">0.01</span>)
+    <span class="k">raise</span> <span class="fn">Exception</span>(<span class="s">"transfer failed after retries"</span>)</div>
+    </div>
+
+    <p>Notá tres cosas del código:</p>
+
+    <ul>
+        <li><strong>El retry envuelve toda la transacción</strong>, no solo la query que falló. Si reintentás solo el UPDATE, el snapshot de la transacción ya está roto.</li>
+        <li><strong>Backoff exponencial con jitter</strong>. Sin jitter, si 50 transacciones chocan a la vez, las 50 van a reintentar al mismo tiempo y se vuelven a pisar — livelock garantizado.</li>
+        <li><strong>Hay un techo de reintentos</strong>. Si la contención es estructural, eventualmente tirás un error a la capa de arriba — no podés reintentar para siempre.</li>
+    </ul>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text">Migrar de Postgres a CockroachDB <strong>no es solo cambiar el DSN</strong> si tu app tiene contención. Tu lógica de retry tiene que estar implementada en cada operación que pueda chocar — y peor, tenés que pensar la idempotencia (¿qué pasa si la transacción se commiteó pero perdiste la respuesta y reintentás?). En Postgres la base te oculta esto detrás de los locks; en CRDB es responsabilidad tuya.</span>
+    </div>
+</section>
+
+<section class="section" id="relojes">
+    <span class="section-marker marker-theory">Teoría · Tiempo distribuido</span>
+    <h2>Relojes y <em>orden</em></h2>
+
+    <p>En un Postgres standalone hay un <strong>XID counter</strong> (transaction ID) que se incrementa monótonamente. Si la XID 1000 commiteó antes que la XID 1001, sabemos sin ambigüedad cuál fue primero. Es un orden total, dictado por una variable compartida en memoria.</p>
+
+    <p>En un sistema distribuido <strong>esa variable compartida no existe</strong>. Si la txn 1000 commiteó en Node A y la txn 1001 commiteó en Node B casi simultáneamente, ¿quién dice cuál fue primero? Los relojes físicos de los servidores no están perfectamente sincronizados (siempre hay drift de NTP). El orden tiene que construirse de alguna manera.</p>
+
+    <h3>Tres maneras de resolverlo</h3>
+
+    <h4>Lamport clocks (lógicos)</h4>
+    <ul>
+        <li>Cada nodo mantiene un contador. Cada vez que envía un mensaje, incluye su contador. Cada vez que recibe uno, actualiza su contador a <code>max(propio, recibido) + 1</code>.</li>
+        <li>Resultado: un orden <strong>causal</strong> (si A causó B, A < B en el orden), pero sin relación con tiempo de pared.</li>
+        <li>Suficiente para muchas cosas, pero no podés usarlos para responder "¿esta transacción es de antes o después de las 3:00 PM?".</li>
+    </ul>
+
+    <h4>HLC — Hybrid Logical Clock (lo que usa CockroachDB)</h4>
+    <ul>
+        <li>Combina <strong>tiempo físico</strong> (wall clock del nodo) con un <strong>contador lógico</strong>.</li>
+        <li>Cada timestamp es <code>(physical_time, logical_counter)</code>. Si dos eventos tienen el mismo tiempo físico, el contador rompe el empate.</li>
+        <li>Best-effort tiempo real: los timestamps se parecen al wall clock pero respetan causalidad.</li>
+        <li>Funciona bien siempre que el drift entre relojes esté acotado (típicamente NTP nos da ms).</li>
+    </ul>
+
+    <h4>TrueTime (Spanner, Google)</h4>
+    <ul>
+        <li>Hardware especial: <strong>GPS + relojes atómicos</strong> en cada datacenter, sincronizados al máximo posible.</li>
+        <li>La API no te devuelve un timestamp; te devuelve un <em>intervalo</em> <code>[earliest, latest]</code> garantizado a contener el "verdadero" tiempo.</li>
+        <li>Para commitear, Spanner <strong>espera</strong> hasta que el intervalo de incertidumbre pase — eso le garantiza linearizability global.</li>
+        <li>Costo: necesitás Google-grade hardware. Por eso CRDB no usa TrueTime: prioriza correr en cualquier datacenter con NTP normal.</li>
+    </ul>
+
+    <h3>El precio de HLC: el drift puede matarte</h3>
+
+    <p>HLC asume que el drift entre relojes está acotado. CRDB explícitamente lo configura con un parámetro:</p>
+
+    <div class="formula-box">
+        <div class="formula">cockroach start <span class="accent">--max-offset=500ms</span></div>
+    </div>
+
+    <div class="callout callout-friction">
+        <span class="callout-icon">⚠</span>
+        <span class="callout-text"><code>--max-offset</code> = 500ms es el valor por defecto. <strong>Si los relojes se desfasan más de eso, el nodo se autoelimina</strong> (literalmente: hace exit, baja, deja de aceptar tráfico). Es brutal pero correcto — un nodo con reloj corrupto puede romper la garantía de orden de todo el cluster. NTP mal configurado, máquinas virtuales con drift agresivo, contenedores con clock skew: cualquiera de esas cosas ha tirado clusters CRDB en producción. <strong>Monitoreo de NTP no es opcional.</strong></span>
+    </div>
+</section>
+
+<section class="section" id="cross-region">
+    <span class="section-marker marker-bottleneck-3">Bottleneck físico</span>
+    <h2>Latencia cross-region — la <em>física</em> manda</h2>
+
+    <p>Hasta acá los benchmarks se hicieron con los 3 nodos en el mismo Docker (latencia entre nodos < 1 ms). Ahora preguntémonos: ¿qué pasa cuando los nodos están en datacenters distintos, con 50 ms de RTT entre ellos?</p>
+
+    <h3>Cómo se simula</h3>
+
+    <p>No hace falta alquilar VMs en tres regiones. Inyectás latencia artificial a la interfaz de red con <code>tc</code> (traffic control) dentro de un sidecar de <code>netshoot</code>:</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">tc · netshoot</span></div>
+        <div class="code-body"><span class="c"># Agregar 50ms de delay a todo el tráfico saliente</span>
+<span class="v">$</span> tc qdisc add dev eth0 root netem delay <span class="g">50</span>ms
+
+<span class="c"># Sacarlo cuando termines el demo</span>
+<span class="v">$</span> tc qdisc del dev eth0 root</div>
+    </div>
+
+    <h3>Resultados</h3>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Escenario</th>
+                <th style="text-align:right;">Baseline</th>
+                <th style="text-align:right;">+50ms</th>
+                <th style="text-align:right;">Drop</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Naive (1 conn)</td><td class="num">~555</td><td class="bad">~5</td><td class="bad">~99%</td></tr>
+            <tr><td>Async (50 conns)</td><td class="num">~1,990</td><td class="bad">~170</td><td class="bad">~91%</td></tr>
+            <tr><td>Hot row (50 conns)</td><td class="num">~1,011</td><td class="bad">~4</td><td class="bad">~99%</td></tr>
+        </tbody>
+    </table>
+
+    <p>El Naive con 1 conexión cae de <strong>555 TPS a 5 TPS</strong>. No es un bug; es física. Veamos la fórmula:</p>
+
+    <div class="formula-box">
+        <div class="formula">Techo físico = 1 conn / (<span class="accent">2 × 50 ms</span>) = <span class="accent">10 TPS máximo</span> por Raft group</div>
+    </div>
+
+    <p>El factor 2 viene de que cada commit necesita un round-trip completo (ida y vuelta) a un follower. Con 50 ms de RTT one-way, son 100 ms por commit. <strong>1 segundo / 100 ms = 10 commits/segundo</strong>. Naive llegó a 5 porque tenía algún overhead adicional, pero está literalmente apoyado contra el muro.</p>
+
+    <p>Si la latencia fuera US-East a EU-West (~100 ms RTT), el techo bajaría a <strong>5 TPS por Raft group</strong> para un único writer serial. <em>Es la velocidad de la luz a través de fibra óptica — no hay tuning de Postgres que arregle eso.</em></p>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text"><strong>Pipelining (50 conexiones concurrentes) compra factor ~12×</strong> porque distribuís la espera de Raft entre transacciones que avanzan en paralelo. Pero cada commit individual sigue pagando el RTT completo. <strong>No se puede ganar contra la velocidad de la luz</strong> — solo podés tener más cosas en vuelo al mismo tiempo. Y eventualmente todas las conexiones terminan haciendo cola detrás del mismo Raft log si están tocando la misma range.</span>
+    </div>
+
+    <p>Esta es una de las razones por las que la arquitectura típica de un sistema multi-región no es "una base global", sino "una base por región + replicación asíncrona o sharding por región". Forzar a que cada write atraviese el océano antes de commitear es una decisión muy cara.</p>
+</section>
+
+<section class="section" id="arquitectura">
+    <span class="section-marker marker-theory">Arquitectura</span>
+    <h2>Cómo está hecho <em>CockroachDB</em></h2>
+
+    <p>Pongamos los conceptos en su lugar. Toda la data de tu cluster CRDB se parte en <strong>ranges</strong>:</p>
+
+    <ul>
+        <li><strong>Cada range</strong> es un pedazo contiguo del keyspace (por defecto hasta 512 MB). Cuando una range crece más allá del límite, se <em>splittea</em> automáticamente en dos.</li>
+        <li><strong>Cada range</strong> es su propio Raft group, replicado por defecto en 3 nodos.</li>
+        <li><strong>Una sola leaseholder por range</strong> atiende reads y writes para ese pedazo del keyspace.</li>
+        <li><strong>Los leases se rebalancean</strong> entre nodos según la carga — si un nodo está sobrecargado, CRDB mueve algunos leases a otros.</li>
+    </ul>
+
+    <p>Visualmente: 3 nodos, 4 ranges, cada range replicada en los 3 nodos, y por cada range <em>uno</em> de los nodos es el leaseholder activo (atiende reads y writes para esa range).</p>
+
+    <div style="background:var(--cream-dark); border:1px solid var(--rule); border-radius:8px; padding:1.4rem 1.2rem; margin:1.8rem 0; overflow-x:auto;">
+        <svg viewBox="0 0 680 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Topología de ranges: 3 nodos, 4 ranges replicadas, cada una con un leaseholder activo" style="width:100%; min-width:540px; height:auto; display:block;">
+            <defs>
+                <symbol id="lease-star" viewBox="-10 -10 20 20">
+                    <path d="M0,-8 L2.4,-2.4 L8,-2.4 L3.4,1.4 L4.8,7 L0,3.8 L-4.8,7 L-3.4,1.4 L-8,-2.4 L-2.4,-2.4 Z" fill="currentColor"/>
+                </symbol>
+            </defs>
+
+            <!-- Header row: node labels -->
+            <g font-family="Work Sans, sans-serif">
+                <rect x="160" y="15" width="140" height="38" rx="6" fill="#ebe7dc" stroke="#1a1a1a" stroke-width="1.4"/>
+                <text x="230" y="39" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">Node 1</text>
+
+                <rect x="320" y="15" width="140" height="38" rx="6" fill="#ebe7dc" stroke="#1a1a1a" stroke-width="1.4"/>
+                <text x="390" y="39" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">Node 2</text>
+
+                <rect x="480" y="15" width="140" height="38" rx="6" fill="#ebe7dc" stroke="#1a1a1a" stroke-width="1.4"/>
+                <text x="550" y="39" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a1a">Node 3</text>
+            </g>
+
+            <!-- Range labels (left column) -->
+            <g font-family="JetBrains Mono, monospace" font-size="12.5" fill="#1a1a1a" font-weight="600">
+                <text x="20" y="97">Range A</text>
+                <text x="20" y="167">Range B</text>
+                <text x="20" y="237">Range C</text>
+                <text x="20" y="307">Range D</text>
+            </g>
+
+            <!-- ROW 1 · Range A · leaseholder = N1 (warm) -->
+            <g>
+                <rect x="160" y="75" width="140" height="44" rx="5" fill="rgba(198, 93, 42, 0.16)" stroke="#c65d2a" stroke-width="1.5"/>
+                <use href="#lease-star" x="180" y="97" width="13" height="13" style="color:#c65d2a"/>
+                <text x="206" y="101" font-family="Work Sans, sans-serif" font-size="10.5" font-weight="700" fill="#c65d2a" letter-spacing="0.08em">LEASEHOLDER</text>
+
+                <rect x="320" y="75" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="390" y="101" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+
+                <rect x="480" y="75" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="550" y="101" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+            </g>
+
+            <!-- ROW 2 · Range B · leaseholder = N2 (sage) -->
+            <g>
+                <rect x="160" y="145" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="230" y="171" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+
+                <rect x="320" y="145" width="140" height="44" rx="5" fill="rgba(90, 122, 94, 0.18)" stroke="#5a7a5e" stroke-width="1.5"/>
+                <use href="#lease-star" x="340" y="167" width="13" height="13" style="color:#5a7a5e"/>
+                <text x="366" y="171" font-family="Work Sans, sans-serif" font-size="10.5" font-weight="700" fill="#5a7a5e" letter-spacing="0.08em">LEASEHOLDER</text>
+
+                <rect x="480" y="145" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="550" y="171" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+            </g>
+
+            <!-- ROW 3 · Range C · leaseholder = N3 (dusty-blue) -->
+            <g>
+                <rect x="160" y="215" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="230" y="241" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+
+                <rect x="320" y="215" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="390" y="241" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+
+                <rect x="480" y="215" width="140" height="44" rx="5" fill="rgba(91, 126, 158, 0.18)" stroke="#5b7e9e" stroke-width="1.5"/>
+                <use href="#lease-star" x="500" y="237" width="13" height="13" style="color:#5b7e9e"/>
+                <text x="526" y="241" font-family="Work Sans, sans-serif" font-size="10.5" font-weight="700" fill="#5b7e9e" letter-spacing="0.08em">LEASEHOLDER</text>
+            </g>
+
+            <!-- ROW 4 · Range D · leaseholder = N1 (warm) -->
+            <g>
+                <rect x="160" y="285" width="140" height="44" rx="5" fill="rgba(198, 93, 42, 0.16)" stroke="#c65d2a" stroke-width="1.5"/>
+                <use href="#lease-star" x="180" y="307" width="13" height="13" style="color:#c65d2a"/>
+                <text x="206" y="311" font-family="Work Sans, sans-serif" font-size="10.5" font-weight="700" fill="#c65d2a" letter-spacing="0.08em">LEASEHOLDER</text>
+
+                <rect x="320" y="285" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="390" y="311" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+
+                <rect x="480" y="285" width="140" height="44" rx="5" fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
+                <text x="550" y="311" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9e9890">replica</text>
+            </g>
+
+            <!-- Footer note -->
+            <text x="390" y="350" text-anchor="middle" font-family="Work Sans, sans-serif" font-size="11" fill="#6b6560" font-style="italic">cada range vive en los 3 nodos · el leaseholder atiende lectura/escritura · los leases se rebalancean según la carga</text>
+        </svg>
+    </div>
+
+    <p>Nota: Node&nbsp;1 termina con <strong>dos leaseholders</strong> (Range&nbsp;A y Range&nbsp;D). Eso es exactamente el tipo de desbalance que CRDB intenta evitar moviendo leases entre nodos automáticamente — si Node&nbsp;1 se carga demasiado, va a "donar" el lease de una de esas ranges a otro nodo.</p>
+
+    <h3>Cómo verlo en vivo</h3>
+
+    <ul>
+        <li><code>SHOW RANGES FROM TABLE accounts</code> — te muestra cómo está particionada tu tabla, dónde está cada range, quién es el leaseholder.</li>
+        <li>Las vistas en <code>crdb_internal.ranges</code> y <code>crdb_internal.kv_node_status</code> tienen toda la información en SQL plano para hacer queries de operación.</li>
+        <li>El <strong>Admin UI</strong> en <code>http://localhost:8080</code> te da un dashboard visual con la distribución de ranges, latencias, hot ranges, salud de nodos.</li>
+    </ul>
+
+    <p>Esa instrumentación es clave: la mayoría de los problemas de performance en CRDB se diagnostican mirando "qué ranges están calientes y dónde están sus leaseholders". Si todo el tráfico cae sobre un solo nodo porque la mayoría de los leaseholders quedaron ahí, ningún tuning va a arreglar el throughput hasta que rebalancees.</p>
+</section>
+
+<section class="section" id="sintesis">
+    <span class="section-marker marker-synthesis">Síntesis</span>
+    <h2>La comparación <em>honesta</em></h2>
+
+    <p>Pongamos los dos sistemas lado a lado, sin marketing:</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Dimensión</th>
+                <th>Postgres (single node)</th>
+                <th>CockroachDB (3 nodes)</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>TPS @ 50 conns (Async)</td><td class="num">~11,700</td><td class="num">~2,800</td></tr>
+            <tr><td>p99 latency @ 50 conns</td><td>9 ms</td><td>39 ms</td></tr>
+            <tr><td>Si se cae 1 nodo</td><td class="bad">Down total</td><td>Dip de 3-5s, sigue</td></tr>
+            <tr><td>Si se caen 2 de 3 nodos</td><td>N/A</td><td>Writes refused (CP)</td></tr>
+            <tr><td>Distributed txn overhead</td><td>N/A</td><td>2PC + extra RTTs</td></tr>
+            <tr><td>Complejidad operacional</td><td>Baja</td><td>Alta (NTP, ranges, rebalancing)</td></tr>
+            <tr><td>Escalado horizontal</td><td class="bad">No nativo</td><td>Automático</td></tr>
+            <tr><td>App retry logic requerida</td><td>No (RC default)</td><td class="bad">Sí (SSI default)</td></tr>
+        </tbody>
+    </table>
+
+    <div class="big-quote">
+        <div class="label">El veredicto</div>
+        <h3>¿Cuándo conviene <em>distribuir</em>?</h3>
+        <p>Si necesitás tolerancia a fallas entre failure domains, si tu data supera lo que aguanta un solo nodo, o si necesitás writes multi-región. Si solo querés más TPS: read replicas, connection pooling y sharding a nivel app primero. Un single Postgres en buen hardware suele ganarle a CRDB 3-node en throughput crudo.</p>
+    </div>
+
+    <div class="callout callout-insight">
+        <span class="callout-icon">💡</span>
+        <span class="callout-text">La Clase 1 mostró el <strong>techo</strong>: cuánto puede un solo nodo bien ajustado. La Clase 2 mostró el <strong>costo del alternativo</strong>: qué pagás en latencia, complejidad y retries cuando te movés a un sistema distribuido. Esa tensión — "más resistencia a cambio de más coordinación" — es la que va a manejar el resto del curso. Cuando lleguemos a streaming, Kafka y procesamiento en tiempo real, la pregunta de fondo va a ser la misma: ¿qué tanto coordinás, y a qué costo?</span>
+    </div>
+</section>
+
+<section class="section" id="anexo">
+    <span class="section-marker marker-annex">Anexo</span>
+    <h2>Setup y <em>SSI vs Read Committed</em></h2>
+
+    <h3>Setup del entorno (Colima + Docker)</h3>
+
+    <p>En Mac/Linux con Colima (drop-in replacement de Docker Desktop):</p>
+
+    <div class="code-block">
+        <div class="code-header"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span><span class="code-label">shell</span></div>
+        <div class="code-body"><span class="c"># Arrancar la VM de containers</span>
+<span class="v">$</span> colima start --cpu <span class="g">4</span> --memory <span class="g">8</span>
+
+<span class="c"># Levantar el cluster de 3 nodos CRDB + Postgres comparativo</span>
+<span class="v">$</span> docker compose up -d
+
+<span class="c"># Conectarse al CRDB para correr SQL</span>
+<span class="v">$</span> docker exec -it crdb-node-1 cockroach sql --insecure
+
+<span class="c"># O desde el host con cualquier cliente Postgres-compatible:</span>
+<span class="v">$</span> psql -h localhost -p <span class="g">26257</span> -U root defaultdb</div>
+    </div>
+
+    <p>El puerto <code>26257</code> es el SQL port estándar de CRDB. La Admin UI vive en <code>localhost:8080</code> — ahí podés ver ranges, leaseholders, latencias y métricas en vivo.</p>
+
+    <h3>SSI vs Read Committed</h3>
+
+    <p>El isolation level por defecto es muy distinto entre las dos bases. Esto explica gran parte del overhead de retry de CRDB:</p>
+
+    <div class="two-col">
+        <div class="col-card win">
+            <h4>Postgres — Read Committed (default)</h4>
+            <ul>
+                <li>Conflictos de lock → la txn que llega segunda <strong>espera</strong></li>
+                <li>App <strong>no necesita lógica de retry</strong> para conflictos básicos</li>
+                <li>Garantía <strong>más débil</strong>: posibles anomalías (lost updates, write skew)</li>
+                <li>Throughput estable bajo contención (al costo de latencia mayor)</li>
+                <li>Podés subir a Serializable a mano si lo necesitás</li>
+            </ul>
+        </div>
+        <div class="col-card lose">
+            <h4>CockroachDB — Serializable (SSI, default)</h4>
+            <ul>
+                <li>Conflictos detectados en commit-time → <strong>aborta el perdedor</strong> con <code>40001</code></li>
+                <li>App <strong>obligada a tener retry logic</strong> con backoff + jitter</li>
+                <li>Garantía <strong>más fuerte</strong>: el resultado es como si las txns hubieran corrido en serie</li>
+                <li>Bajo contención alta, throughput se desploma por retry cascades</li>
+                <li>Recientemente CRDB también soporta Read Committed como opt-in</li>
+            </ul>
+        </div>
+    </div>
+
+    <p>La elección de SSI como default en CRDB no es por capricho: en un sistema distribuido con HLC, garantizar Serializable es relativamente "barato" (los timestamps ya están), mientras que ofrecer Read Committed con buena performance distribuida es más complicado. Pero el costo se lo pasa a la aplicación, y eso hay que asumirlo desde el diseño.</p>
+</section>
+
+<div class="hr-editorial"><span>fin de la clase 2</span></div>
+
+<section class="section" style="text-align:center; padding: 2rem 0;">
+    <p class="lead" style="margin: 0 auto;">Distribuir no es una optimización — es un seguro contra fallas, que se paga en latencia y complejidad. Una vez que vés el precio, las decisiones de arquitectura dejan de ser religiosas y empiezan a ser cuantificables.</p>
+    <a href="#intro" class="back-top">↑ Volver al inicio</a>
+</section>
+
+</body>
+</html>
